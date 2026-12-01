@@ -1,6 +1,142 @@
 ﻿# CHANGELOG
 
-当前版本 **1.4.02**。相近小版本按功能阶段归档汇总，保留核心特性、重要修复与升级注意事项。使用说明见 [README](README.md)，架构与开发约定见 [开发文档](DEVELOPMENT.md)；`1.3.09` 及之前的逐版完整历史记录已归档至 [`assets/doc_backup/CHANGELOG_v1.3.09_20261124.md`](assets/doc_backup/CHANGELOG_v1.3.09_20261124.md)。
+当前版本 **1.4.15**。相近小版本按功能阶段归档汇总，保留核心特性、重要修复与升级注意事项。使用说明见 [README](README.md)，架构与开发约定见 [开发文档](DEVELOPMENT.md)；`1.3.09` 及之前的逐版完整历史记录已归档至 [`assets/doc_backup/CHANGELOG_v1.3.09_20261124.md`](assets/doc_backup/CHANGELOG_v1.3.09_20261124.md)。
+
+---
+
+## 1.4.15 · 公告 YouTube 视频封面提取与独立媒体代理出口（2026-12-01）
+
+- **官方公告视频元数据识别与旁表持久化**：在 `nikke_news/store.py` 新增 `news_video` 旁表（零迁移兼容旧库），于 `sync_latest()` 与 10 分钟节流回填 `backfill_videos()` / `build_delivery()` 按需补拉时解析 `ext_info` 中的 `youtube` / `youtubeshort` 视频，并写入空标记行避免无视频帖重复扫描。
+- **独立媒体代理与四档出口策略**：新增 `AliceUID_MediaProxy`（`secret=True`，留空回退 `AliceUID_Proxy`，经 `ProxyEndpoint` 校验并脱敏日志）与 `AliceUID_MediaProxyMode`（`自动` / `代理优先` / `仅代理` / `仅直连`），结合 10 分钟域名级出口记忆与防 SSRF 跳转校验，按「官方封面 → `maxresdefault` / `oar2` / `hqdefault`」链拉取并缓存至 `news/media/video/{video_id}.jpg`（14 天 TTL）。
+- **长图视频块、降级占位条与尾部精简**：通过 `image_seed` 将封面安全注入 `render_post_long_image_with_meta()`（不跳过正文其他图片下载），按真实长宽比自动区分 760px 居中竖屏与 520px 通栏横屏；全部候选失败时插入带深色三角图标的 `.post-video-missing` 占位条；同步合并官方帖尾部冗余话题标签裁剪（`trim_social_tail`）与块级排版优化。
+
+---
+
+## 1.4.14 · 宽幅大立绘与 SP 立绘高清原生嵌入修复（2026-11-30）
+
+- **修复宽幅大立绘“先压至 1200 宽再放大”导致糊片的问题**：
+  - 将 `nikke_api/resource.py` 中 `RESOURCE_TYPES['full'].embed_size` 由 `(1200, 1800)` 提升至 `(2400, 2400)`，在不改变任何角色显示比例的前提下消除宽幅官图被提前降采样的画质损失。
+  - `special_art.load_special_art_payload('full', ...)` 对裁除透明留白后的 SP 大立绘在 `2400px` 单边与 `7.5M` 总像素内 **1:1 保留原生清晰度**（例如神莲 `c472_00.png` 由 `1200×1146` 恢复至原生 `1786×1705`，接近 144 DPI 渲染像素 `1:1` 对齐）。
+  - 递增角色卡片渲染缓存版本 `alice-v1414-bento-1`，升级后自动刷新清晰立绘。
+
+---
+
+## 1.4.13 · SP 大立绘裁边与智能锚定、公告列表默认转发、长图分段与视频预览嵌入（2026-11-30）
+
+- **SP 大立绘尺寸与居中对齐修复**：
+  - `special_art.load_special_art_payload()` 对齐官方 `resolved_source()`，读取原图 `alpha bbox` 后自动裁切透明留白并按 `embed_size` 编码（解决 `4096×2048` 含巨量透明边的 SP 立绘超 `8M` 像素阈值导致 `upper_body_placement()` 退化为左上角小图的问题）。
+  - 新增 `detect_sp_anchor()` 复用内置 YuNet 为 SP 大立绘自动识别头部锚点，并在 `nikke_resource/service.py` 与 `nikke_profile/presentation.py` 同步接入，确保横版角色卡与 `nk信息` 主推大立绘保持与官图一致的比例与居中构图。
+- **官方公告列表转发与长图排版增强**：
+  - `nk公告` 列表默认接入 `send_with_forward(..., config_key='AliceUID_NewsForward')` 合并转发（对齐 `nk攻略查询`）。
+  - 升级 `_TakumiHtmlSanitizer` 保留纯文本 `\n` 与空行段落（`<br />` / `.post-gap`），修正官方公告页脚文案为 `官方来源`。
+  - 支持从 `<video poster>`、YouTube `<iframe>`（自动拉取 `hqdefault.jpg`）及直链 `.mp4`（OpenCV 限时抽首帧非黑画面）提取视频预览图并叠加 `▶ 视频预览` 徽章嵌入长图。
+
+---
+
+## 1.4.12 · 帮助图紧凑双列重构/人脸居中、公告长图修复与 SP 立绘全链路修复（2026-11-30）
+
+- **修复 `nk帮助` 超 8192px 崩溃并重构为紧凑双列 + 智能人脸居中**：
+  - 在 `nikke_render/theme.py` 为场景图增加 `MAX_SCENE_SIDE = 8192` 单边钳位（`box_scale` 同步缩放），并新增公共 `page_scrim()` 随 `AliceUID_CardTransparency` 联动调节蒙层透明度。
+  - 重构 `help.html` / `help_v2.css`（全整数像素字号、单行双列高密度条目）并合并精简同类指令（普通用户 49→36 条、Bot 主 67→51 条，含补齐 `1.4.11` 官方公告指令）；场景高度动态钳位 `1250–1700px`，接入 `AliceUID_ResourceSmartFocus` 实现帮助图背景 YuNet 人脸居中裁切。
+- **修复 `nk公告` 长图静默失败**：修正 `nikke_news/service.py` 调用 `render_post_long_image_with_meta()` 的参数签名与 `dict` 载荷，移除冗余预下载，异常时输出完整诊断日志。
+- **修复 SP 立绘差分（如红莲：弑神 `c472_00.png`）不生效**：
+  - 修复 `nikke_resource/special_art.py` 误导入不存在的 `media.resource_dir`（改用 `external_resource_root()`）导致 SP 索引为空的致命问题。
+  - 角色面板与名片渲染缓存键纳入 `AliceUID_UseSpecialArt` 开关、SP 文件 `sha256` 及 `framing` 摘要，并在大立绘渲染时接入 `sp_framing` 缩放与偏移；同步更新内置 `data/pic_manifest.json`。
+
+---
+
+## 1.4.11 · NIKKE 官方公告查询/20 分钟自动推送与 SP 立绘差分系统（2026-11-30）
+
+- **NIKKE 官方公告查询与 20 分钟自动推送（`nikke_news`）**：
+  - 接入 Blablalink NIKKE 官方主页（`x-language: zh-TW` + 自动简繁转换），复用 `pytakumi` 公告长图渲染与关键词 8 大分类归纳（维护更新 / 异常修复 / 新妮姬招募 / 时装皮肤 / 活动预告 / 开发笔记 / 衍生内容 / 其他动态）。
+  - 新增 `nk公告 [分类/关键词]`（含 120 秒 `nk公告1~10` 点选）、`nk订阅公告` / `nk取消订阅公告` / `nk公告订阅状态`（群主、群管理员、Bot 主均可管理，默认订阅全部公告）与 Bot 主 `nk刷新公告`。
+  - 挂载 GsCore 共享调度器每 20 分钟增量轮询，冷启动建库不刷屏、`(group_id, post_uuid)` 严格去重，优先合并转发（不 `@` 人），失败自动回退「标题 + 长图」普通发送。
+- **外置图库 SP 立绘差分系统（`nikke_resource/special_art.py`）**：
+  - 在 `aliceuid_pic/sp/characters/{full,portraits}/` 独立分发 SP 大小立绘（与官方原图物理隔离，绝不删除/覆盖官方图片，且严格精确匹配 `(resource_id, skin_index)` 绝不顶替玩家已穿戴皮肤）。
+  - 启动期一次性扫描建立 `O(1)` 内存索引（渲染非 SP 角色零磁盘探测），图库同步/后台上传自动刷新并支持手动删图安全回退；新增开关 `AliceUID_UseSpecialArt`（默认开启）及大小立绘双上传入口 `AliceUID_UploadSpecialFull` / `AliceUID_UploadSpecialPortrait`。
+  - 配套在 `AliceUID_PIC` 仓库提供一体化管理工具 `manage_pic_repo.py`（全仓 9 类壁纸/字体/SP 立绘管理、全妮姬编号映射同步 `nikke_roster_map.json` 及批量图床外链 CSV 导入导出）。
+
+---
+
+## 1.4.10 · `nk资源查询` 底图人脸居中裁切与头部胶囊对齐（2026-11-30）
+
+- **资源卡片竖版背景人脸智能居中**：
+  - 新增 `nikke_render/wallpaper_focus.py`（内置 `227 KB` 开源 YuNet ONNX 检测器，通过 OpenCV 5.0 `FaceDetectorYN_create` 内存加载，本地 `cache/wallpaper_focus.json` 持久化缓存），在 `nk资源查询` 裁切竖版壁纸时自动识别主角色面部中心并对齐至卡片视觉中心（`target_y = 0.48` + 上下边界安全钳位；纯风景/未命中时平滑回退原居中裁切）。
+  - 新增后台开关 `AliceUID_ResourceSmartFocus`（默认开启），并严格隔离作用域——仅影响 `nk资源查询`，其余卡片保持原有裁切方式不变。
+- **修复指挥官区服与 UID 胶囊文字纵向偏移**：修正 `status_resources_compact_v2.css` 与 `status_resources_v2.css` 中 `.meta-micro-pill` 的顶部内边距与图标负外边距，使区服及 UID 文本与图标完全垂直居中对齐。
+
+---
+
+## 1.4.09 · `nk自检` 开放式无边框立绘舞台与智能构图（2026-11-29）
+
+- **左侧装饰舞台对齐 `nk横版角色卡` 风格**：移除 `1.4.08` 左侧立绘卡片边框与框底，改为全画布 `.stage-scrim` + `.panel-ambient` 渐变过渡与开放式 `.wide-art`（`overflow: visible`），让 **爱丽丝：仙境兔女郎** 透明大立绘自然融入背景。
+- **恢复智能锚点构图**：`prepare_self_check_art()` 与 `render_self_check_html()` 接入 `cached_anchor` + `upper_body_placement()` + `_scale_placement(..., 0.94)` 智能识别定位与 `portrait_shadow()` 轮廓柔光。
+
+---
+
+## 1.4.08 · `nk自检` Bento 诊断卡片与三模式输出（2026-11-29）
+
+- **全新 `nk自检` Bento 诊断卡片**：
+  - 采用 `1280×720` CSS px（`dpi=144` → `1920×1080`）Liquid Glass Bento 布局，左侧为 **爱丽丝：仙境兔女郎**（`c195_00`）纯装饰透明立绘窗（定制居中构图，无多余角色名模块；本地未下载立绘时自动降级为圆角玻璃壳 `ICON.png`），右侧集成运行环境与核心依赖、核心服务与配置健康、本地数据概览及 5 项可再生缓存分桶明细。
+- **三模式输出体系（`AliceUID_SelfCheckMode`）**：
+  - **模式 1 · 卡片模式（默认）**：直接发送自检卡片 PNG，不 `@` 任何用户；渲染异常时自动静默回退纯文本报告。
+  - **模式 2 · 转发模式**：经 `send_with_forward` 合并转发纯文本自检报告 + 自检卡片图片（不 `@` 人）。
+  - **模式 3 · 纯文本模式**：直接发送纯文本自检报告（兼容 `1.4.07` 原版输出）；支持 `nk自检 卡片/转发/文字` 与 `亮色/暗色` 单次临时覆盖。
+
+---
+
+## 1.4.07 · 远端动态图库清单、增量同步与每日静默巡检（2026-11-28）
+
+- **远端动态 `pic_manifest.json`（图库与插件彻底解耦）**：
+  - 启动检查、每日巡检与 `nk更新图库` 统一先拉取 `dddada123/AliceUID_PIC` 仓库最新 `pic_manifest.json`（带分钟级防缓存参数与路径/公网 HTTPS 安全校验），并缓存至 `resource/pic_manifest.cache.json`（本地缓存 → 内置保底三层回退）；
+  - **智能增量同步**：远端清单新增或 SHA-256 变更的素材自动增量下载/覆盖，上游已删除的旧字体或旧图不再请求（消除 404 与 `nk自检` 缺项误报），且**绝不删除**用户上传或本地已有文件。
+- **三触发重扫与反馈升级**：
+  - 在 GsCore 共享调度器新增每日北京时间 `04:30` 静默巡检（`aliceuid-pic-daily-sync`），清单未变时零图片流量秒跳过；
+  - `nk更新图库` 回执新增清单来源与新增/更新/已就绪统计，`nk自检` 同步展示缓存清单来源与同步时间戳。
+
+---
+
+## 1.4.06 · 全套底图单次高清缩放、无损图标与原生抗锯齿字体升级（2026-11-28）
+
+- **全套卡片底图按成品 DPR 单次缩放铺满横向**：`apply_theme()`、`wide_backdrop()`、`compact_backdrop()` 统一以最终成品物理像素（`scene_width × dpr`）作为唯一缩放目标，原图更宽则单次缩小、更窄则单次拉伸适应（100% 填满横向），消除过去先缩 1x 再被 1.5x 拉伸发虚的问题。
+- **图标零异常压缩**：`nk资源查询` 移除对资源小图标的提前降采样与重度锐化，直接无损嵌入原始 PNG；光学圆环与微图标（`12px`/`16px` 偶数尺寸）均按真实 `dpr` 输出原生物理像素 PNG。
+- **字体原生清晰抗锯齿**：消除 `nk资源查询` CSS 中的全部小数与过小字号（最小整数 `10px`），并以整数 `2.0x`（`192 DPI`，输出 `1460×984`）渲染资源查询卡片，消除 `1.5x` 非整数栅格化带来的字体锯齿。
+
+---
+
+## 1.4.05 · 修复外置图库启动同步调度与默认字体自动回切（2026-11-28）
+
+- **修复外置图库/字体启动自动拉取未触发**：将启动补齐任务由同步导入阶段 `asyncio.get_running_loop()` 改为挂载至 GsCore 共享 `AsyncIOScheduler`（启动 2 秒后自动检查并静默补齐缺失图片与字体）。
+- **修复首次安装默认字体未自动回切**：出厂默认项保持 `AaZongYiYuan-2.ttf`（文件未就绪时临时兜底黑体，后台下载完成后自动清缓存并无缝切换为圆体，无需手动改后台配置）。
+
+---
+
+## 1.4.04 · 图库字体外置轻量包、三选项透明度等级与登录页双主题（2026-11-28）
+
+- **图库与字体外置迁移 + 三段式 CDN 测速下载（插件包极致瘦身）**：
+  - 全量壁纸与字体外置至 GsCore 数据目录 `data/BlablaBot/resource/aliceuid_pic/`（`landscape|portrait|wallpaper` × `day|night`）及 `resource/formts/`；插件本体仅保留 `ICON.png`、`assets/status` 小图标与映射清单 `data/pic_manifest.json`；
+  - 新增 `nikke_resource/pic_sync.py`：支持「图床直链优先 → GitHub 镜像加速（默认 `gh-proxy.com`，支持 `智能测速国内镜像` 10s+20s 并发测速、`hk.gh-proxy.com`、`gh.dpik.top`、`edgeone.gh-proxy.com`）→ GitHub 原生直链兜底」，带域名白名单与 SHA-256 校验；启动时后台异步静默补齐，并新增 Bot 主 `nk更新图库` 与 `nk自检` 图库体检；
+  - 完整兼容直接覆盖升级的老用户：读取顺序为「外置 `resource/` → 旧版残留 `card_bg/` 与 `formts/` → 本地极光/黑体兜底」。
+- **7 大自定义素材上传 + 登录页亮/暗双主题**：
+  - 后台新增 6 类背景图上传（横版/竖版/登录页 × 亮色/暗色）与 1 类自定义字体上传，落盘即刻参与随机抽选或字体下拉列表；
+  - 新增 `AliceUID_LoginTheme`（默认 `随机`，可选 `亮色` / `暗色`），新增登录页 Liquid Light 亮色毛玻璃样式并随机抽取对应 `wallpaper/{day|night}/` 背景。
+- **模糊度与透明度等级三选项拆分**：
+  - 拆分为 `AliceUID_GlassStrength`（背景模糊，默认 `0`）、`AliceUID_CardBlur`（卡片模糊，默认 `0`，固定布局支持框内局部模糊）与 `AliceUID_CardTransparency`（卡片透明度等级 `0~100`，默认 `50` 对应亮色均值 `64%` / 暗色均值 `74%`，`0`=纯实心、`100`=全透明）；
+  - 首次升级将老用户非零旧模糊值一次性自动归零，并清理 `1.4.03` 临时键 `AliceUID_CardOpacity`。
+
+---
+
+## 1.4.03 · 全套清透液态玻璃风格升级 & `nk资源查询` 重构（2026-11-28）
+
+- **全套卡片视觉体系原地升级（保留 `1.4.02` 旧版 CSS 至 `assets/css_backup_v1402/`）**：
+  - 背景与面板模糊度默认改为 `0%`（`AliceUID_GlassStrength` 默认 `20 → 0`，老用户旧默认值在升级后一次性自动迁移为 `0`），后台保留 `0~100%` 滑块自由开启毛玻璃；
+  - 新增后台配置项 `AliceUID_CardOpacity`（卡片面板不透明度 `0~100%`，默认 `64%`，与 `nk别名查询` 一致：亮色 `72%→56%`、暗色 `80%→68%`），同步控制全套玻璃面板与底部 `Powered By` 胶囊；
+  - 移除指挥官头像右下角多余的在线状态点，并修复官网活动日历非首要实装错为单列的问题（恢复双列 Grid）。
+- **`nk资源查询` 全面重构（默认紧凑版，可选详细版）**：
+  - **紧凑版（默认，`730×492`）**：左侧单列招募/积分资源 + 右侧融合前哨基地存储卡（3x 超采样光学渐变圆环、90% 刻度、`充能中`/`即将满仓`、3 项前哨产出及满仓预估）；大数字采用 `<100K` 千分位、`100K+` 整数 `K`、`1M+` 两位小数 `M` 缩写；
+  - **详细版（可选，`730×626`）**：8 格全信息网格 + 90% 刻度进度条；
+  - 新增后台配置 `AliceUID_ResourceCardLayout`（默认 `紧凑`）及指令参数 `nk资源查询 [紧凑/详细] [刷新]`（5 分钟窗口内切换布局直接复用缓存数据，不额外请求接口）；
+  - 全量小尺寸资源图标使用偶数像素 + Pillow 预采样轻度锐化，彻底消除模糊。
 
 ---
 

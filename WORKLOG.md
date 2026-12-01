@@ -203,3 +203,21 @@ python -m unittest discover -s tests
   - `CACHE_VERSION` 提升为 `1.4.02:lpass-2rows`，强制重建 30 天帮助图缓存；
   - 顺带移除 `nikke_help/cache.py` 未使用的 `random` 导入。
 - **验证**：`compileall` / `ruff F,E9` 通过；31 项单元测试通过（帮助图实际渲染需部署环境 jinja2）。
+## 18. 合并上游 1.4.03 → 1.4.15（2026-12-01）
+
+- **上游内容**：
+  - 1.4.03 紧凑版资源查询 + 卡片美术迭代；
+  - 1.4.04 图库迁移外置仓库、用户自定义上传图片、亮色主题登录界面；
+  - 1.4.05 修复下载器拉取失败；1.4.06 修复卡片渲染模糊；
+  - 1.4.07 BUG 修复；1.4.08/1.4.09 新增并美化 nk 自检卡片；
+  - 1.4.10 资源查询智能面部识别；1.4.11 特殊立绘；1.4.12 官方公告功能、SP 立绘修复、帮助卡片优化；
+  - 1.4.13 修复 SP 立绘变高、公告默认转发/视频截图/换行；1.4.14 修复立绘发糊；1.4.15 公告系统优化。
+  - 新增 `nikke_news/` 公告模块、`nikke_render/wallpaper_focus.py`、`nikke_resource/pic_sync.py`、`special_art.py`、`nikke_logs/draw.py`、`self_check` 模板及人脸识别模型/图库清单。
+- **合并处理**：
+  - 跳过上游 `_备份_*`、`assets/css_backup*`、`assets/doc_backup*` 等备份产物，避免把备份目录带进插件；
+  - 新增文件整包复制并品牌替换；二进制（onnx/图片/字体）原样复制；
+  - `config_default.py` 取上游新版键并去重，保留本项目 LPass/签到通知等自定义键；
+  - `version.py` 更新为 1.4.15；修正 `BlablaBotConfig` → `AliceUIDConfig`；
+  - 帮助系统采用上游新版卡片布局，同时保留本项目「LI PASS 奖励中心」分节与两行三列展示（`columns=3` + `cols-3` CSS），`CACHE_VERSION` 提升为 `1.4.15:lpass-2rows`；
+  - 通知风格继续固定「默认说明文」，全包无「兔子先生」。
+- **验证**：`compileall` 通过；`ruff F821/F822/F823/E9` 通过；31 项单元测试通过；触发器 99 个无重名；5 个 LPass 入口与 `#bla` 前缀保留。

@@ -98,6 +98,9 @@ if os.environ.get("BLABLABOT_STANDALONE") != "1":
     setup_guide(policy)
     from .nikke_guide.scheduler import setup as setup_guide_scheduler
     setup_guide_scheduler()
+    from .nikke_news import commands as _news_commands  # noqa: E402,F401
+    from .nikke_news.scheduler import setup as setup_news_scheduler
+    setup_news_scheduler()
     setup_database_commands(_database_config)
     setup_database_scheduler(_database_config)
     setup_community(policy=policy)
@@ -118,6 +121,8 @@ if os.environ.get("BLABLABOT_STANDALONE") != "1":
     setup_cdk(policy)
 
     from .nikke_logs import commands as _log_commands  # noqa: F401
+    from .nikke_resource.pic_sync import schedule_startup_sync  # noqa: E402
+    schedule_startup_sync()
 
     # 必须在全部 SV 和 setup 后扫描真实 Core Trigger，保留原生名单与 finally。
     guard_plugin_triggers(SL.plugins["BlablaBot"], policy)

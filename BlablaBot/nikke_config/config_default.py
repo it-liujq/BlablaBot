@@ -4,12 +4,15 @@ from typing import Dict
 from gsuid_core.utils.plugins_config.models import (
     GSC,
     GsBoolConfig,
+    GsDivider,
+    GsFilesUploadConfig,
     GsIntConfig,
     GsListStrConfig,
     GsStrConfig,
 )
 
 from ..nikke_render.fonts import factory_default, font_options
+from ..nikke_resource.media import resource_upload_dir
 
 CONFIG_DEFAULT: Dict[str, GSC] = {
     # 查询策略与缓存
@@ -77,6 +80,18 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
         "",
         secret=True,
     ),
+    'AliceUID_MediaProxy': GsStrConfig(
+        "媒体代理",
+        "拉取公告视频封面时使用，例如 http://127.0.0.1:7890。留空则回退到「浏览器代理」；两者都空表示不提供代理出口。socks5 需另装 httpx[socks]，未装时会在连接阶段失败并自动降级。",
+        "",
+        secret=True,
+    ),
+    'AliceUID_MediaProxyMode': GsStrConfig(
+        "媒体出口策略",
+        "自动：先直连（含系统 HTTP(S)_PROXY 环境变量），失败再走代理；代理优先：先代理，失败再直连；仅代理：只走代理，失败即降级占位条；仅直连：完全不使用代理。",
+        "自动",
+        options=['自动', '代理优先', '仅代理', '仅直连'],
+    ),
 
     # 账号与访问权限
     'AliceUID_MasterQQ': GsListStrConfig(
@@ -120,16 +135,82 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
         "卡片文字语言", "只影响卡片显示；社区数据仍使用繁体中文读取。", "zh-CN", options=["zh-CN", "zh-TW"],
     ),
     'AliceUID_CardFont': GsStrConfig(
-        "卡片字体", "读取插件formts目录；新字体放入后刷新本页。字体不可读自动用黑体，列表保留显式兜底项。", factory_default(), options=font_options(),
+        "卡片字体", "优先读取外置 resource/formts 目录，兼容插件内旧版 formts；上传新字体后刷新本页即可选择。字体不可读自动用黑体兜底。", factory_default(), options=font_options(),
     ),
-    "AliceUID_GlassStrength": GsIntConfig(
-        "竖版卡片毛玻璃强度（%）", "仅对竖版/窄版毛玻璃卡片生效；新版横版#bla信息和横版角色练度不受影响。0～100%，默认20%，只调整背景模糊，保留已有自定义值。", 20, 100,
+    'AliceUID_GlassStrength': GsIntConfig(
+        "背景模糊强度（%）", "控制卡片底层壁纸的高斯模糊强度（0～100%，0=100% 清晰原图），默认 0%；首次升级统一归零以呈现 Liquid 效果，保存后新渲染生效。", 0, 100,
+    ),
+    'AliceUID_CardBlur': GsIntConfig(
+        "卡片模糊强度（%）", "控制玻璃面板内部毛玻璃模糊强度（0～100%，0=清透玻璃），默认 0%；固定布局卡片支持框内局部模糊，流式动态卡片取 max(背景模糊, 卡片模糊)。调高即可切回毛玻璃风格。", 0, 100,
+    ),
+    'AliceUID_CardTransparency': GsIntConfig(
+        "卡片透明度等级（0~100）", "0=完全不透明（纯实心），50=默认 Liquid 基准（亮色均值 64% / 暗色均值 74%），100=完全透明；同步控制全部卡片面板与底部 Powered By 胶囊。", 50, 100,
+    ),
+    'AliceUID_ResourceCardLayout': GsStrConfig(
+        "资源查询卡片布局", "控制 nk资源查询 默认展示样式：紧凑（默认，730px 精简大圆环版）或 详细（全信息网格+进度条）。查询时可用 nk资源查询 紧凑 / nk资源查询 详细 临时指定。", "紧凑", options=["紧凑", "详细"],
+    ),
+    'AliceUID_LoginTheme': GsStrConfig(
+        "登录界面主题", "控制网页登录入口背景与卡片主题：随机（默认，每次随机亮色或暗色）、亮色、暗色。", "随机", options=["随机", "亮色", "暗色"],
+    ),
+    'AliceUID_PicMirror': GsStrConfig(
+        "图库与字体下载节点",
+        "用于从 AliceUID_PIC 仓库拉取背景图与字体（若清单中配置了图床链接则优先直连图床，失败后再走镜像与 GitHub 原生兜底）。推荐 gh-proxy.com 或智能测速国内镜像。",
+        "gh-proxy.com (推荐)",
+        options=[
+            "gh-proxy.com (推荐)",
+            "智能测速国内镜像 (国内免梯推荐)",
+            "hk.gh-proxy.com",
+            "gh.dpik.top",
+            "edgeone.gh-proxy.com",
+            "Github 原生拉取 (海外/代理专用)",
+        ],
+    ),
+    'AliceUID_CustomMediaDivider': GsDivider(
+        "自定义背景图与字体上传（落盘至 data/BlablaBot/resource，立即生效）",
+        "上传的图片将与官方外置图库一同参与随机抽选；上传字体后刷新本页即可在「卡片字体」中选择。",
+    ),
+    'AliceUID_UploadLandscapeDay': GsFilesUploadConfig(
+        "上传横版亮色背景图", "用于 nk信息 / 横版角色练度卡（亮色主题），支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "landscape", "day"), suffix="png",
+    ),
+    'AliceUID_UploadLandscapeNight': GsFilesUploadConfig(
+        "上传横版暗色背景图", "用于 nk信息 / 横版角色练度卡（暗色主题），支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "landscape", "night"), suffix="png",
+    ),
+    'AliceUID_UploadPortraitDay': GsFilesUploadConfig(
+        "上传竖版亮色背景图", "用于资源/帮助/出刀/日历/别名/主力/纵版卡片（亮色主题），支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "portrait", "day"), suffix="png",
+    ),
+    'AliceUID_UploadPortraitNight': GsFilesUploadConfig(
+        "上传竖版暗色背景图", "用于资源/帮助/出刀/日历/别名/主力/纵版卡片（暗色主题），支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "portrait", "night"), suffix="png",
+    ),
+    'AliceUID_UploadLoginDay': GsFilesUploadConfig(
+        "上传登录界面亮色背景图", "用于登录页面亮色主题随机背景，支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "wallpaper", "day"), suffix="png",
+    ),
+    'AliceUID_UploadLoginNight': GsFilesUploadConfig(
+        "上传登录界面暗色背景图", "用于登录页面暗色主题随机背景，支持 jpg/jpeg/png/webp。", resource_upload_dir("aliceuid_pic", "wallpaper", "night"), suffix="png",
+    ),
+    'AliceUID_UploadFonts': GsFilesUploadConfig(
+        "上传自定义卡片字体", "上传 .ttf/.otf/.ttc 字体文件至 resource/formts 目录，上传后刷新本页选择。", resource_upload_dir("formts"), suffix="ttf",
+    ),
+    'AliceUID_UseSpecialArt': GsBoolConfig(
+        "启用 SP 特殊角色立绘差分",
+        "默认开启；优先使用外置图库或自定义上传的 SP 差分立绘（仅精确匹配角色与原皮/指定皮肤编号，绝不覆盖玩家已穿戴皮肤）。关闭后全部恢复官方原版立绘。",
+        True,
+    ),
+    'AliceUID_UploadSpecialFull': GsFilesUploadConfig(
+        "上传 SP 角色大立绘", "上传定制透明全身立绘至 resource/aliceuid_pic/sp/characters/full（命名如 c472_00.png）。", resource_upload_dir("aliceuid_pic", "sp", "characters", "full"), suffix="png",
+    ),
+    'AliceUID_UploadSpecialPortrait': GsFilesUploadConfig(
+        "上传 SP 角色小立绘", "上传定制半身像至 resource/aliceuid_pic/sp/characters/portraits（命名如 c472_00.png）。", resource_upload_dir("aliceuid_pic", "sp", "characters", "portraits"), suffix="png",
     ),
     'AliceUID_RenderDpi': GsIntConfig(
         "渲染分辨率 DPI",
         "96=1x，144=1.5x，192=2x。模板按 1000px 宽设计",
         144,
         288,
+    ),
+    'AliceUID_ResourceSmartFocus': GsBoolConfig(
+        "资源与帮助底图人脸居中",
+        f"默认开启；{command_prefix()}资源查询 与 {command_prefix()}帮助 裁切竖版背景时自动识别角色面部并居中展示（未识别到人脸时平滑回退原居中裁切）。关闭后恢复默认居中裁切。",
+        True,
     ),
 
     # 消息转发
@@ -265,6 +346,34 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
     ),
     'AliceUID_AIQueryEnabled': GsBoolConfig(
         "允许AI调用只读查询", "默认关闭；开启后须同时启用Core AI并重启完成注册。开放帮助、本人资料、角色练度和角色别名查询；始终遵守Core与BlablaBot权限。关闭后立即拒绝AI调用，普通命令不受影响。", False,
+    ),
+    'AliceUID_SelfCheckMode': GsStrConfig(
+        "插件自检输出模式",
+        f"{command_prefix()}自检（Bot主专属）的默认输出方式：卡片模式=直接发送Bento自检卡片（不@人）；转发模式=合并转发纯文本+卡片；纯文本模式=仅发送纯文本报告（同1.4.07）。",
+        "卡片模式",
+        options=["卡片模式", "转发模式", "纯文本模式"],
+    ),
+    'AliceUID_NewsPushEnabled': GsBoolConfig(
+        "开启官方公告自动推送",
+        "默认开启；每20分钟轮询 Blablalink NIKKE 官方主页并向已订阅群推送最新公告（冷启动仅建库不刷屏）。",
+        True,
+    ),
+    'AliceUID_NewsPollMinutes': GsIntConfig(
+        "官方公告轮询间隔（分钟）",
+        "默认20分钟，允许10～120分钟；修改后重启生效。",
+        20,
+        120,
+    ),
+    'AliceUID_NewsForward': GsBoolConfig(
+        "官方公告优先合并转发",
+        "默认开启；优先合并转发标题链接+公告长图+纯文本（不@人），转发失败自动回退标题+长图普通发送。",
+        True,
+    ),
+    'AliceUID_NewsDefaultScope': GsStrConfig(
+        "官方公告默认订阅范围",
+        f"群内执行 {command_prefix()}订阅公告 未指定分类时默认订阅全部公告或仅核心公告。",
+        "全部公告",
+        options=["全部公告", "核心公告"],
     ),
 
     # 兼容保留项（一般无需修改）

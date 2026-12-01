@@ -10,7 +10,7 @@ from pathlib import Path
 from ..nikke_resource.cache import atomic_write
 
 TTL = 30 * 24 * 60 * 60
-CACHE_VERSION = '1.4.02:lpass-2rows'
+CACHE_VERSION = '1.4.15:lpass-2rows'
 PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 
 
@@ -67,7 +67,7 @@ async def cached_help(context, renderer):
     if _cache is None or _cache.root != root:
         _cache = HelpCache(root)
     # Guide content/settings changes invalidate immediately, never per sender.
-    keys = ('AliceUID_CardLanguage', 'AliceUID_CardFont', 'AliceUID_GlassStrength', 'AliceUID_RenderDpi')
+    keys = ('AliceUID_CardLanguage', 'AliceUID_CardFont', 'AliceUID_GlassStrength', 'AliceUID_RenderDpi', 'AliceUID_ResourceSmartFocus')
     settings = {key: AliceUIDConfig.get_config(key).data for key in keys}
     from ..nikke_render.cache import style_version
     settings['presentation'] = style_version()

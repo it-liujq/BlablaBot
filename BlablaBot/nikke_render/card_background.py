@@ -8,14 +8,16 @@ from PIL import Image,ImageFilter
 from .glass_settings import blur_radius
 from .glass import compose_frost, image_uri
 
-from ..nikke_resource.media import media_path
+from ..nikke_resource.media import IMAGE_EXTENSIONS, landscape_dirs, media_path
 BACKGROUND_ROOT = media_path('card_bg')
 
 
 def background_candidates(theme='dark'):
     from .background_sources import get_background_provider
-    prefix = '暗色背景' if theme == 'dark' else '亮色背景'
-    return tuple(sorted(path for path in get_background_provider().candidates(theme) if path.is_file() and path.name.startswith(prefix)))
+    return tuple(sorted(
+        p for p in get_background_provider().candidates(theme)
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+    ))
 
 
 def choose_background(theme='dark'):
@@ -65,29 +67,40 @@ def compact_geometry(aggregate_count=0):
 
 
 @lru_cache(maxsize=18)
-def _backdrop(path_string,mtime_ns,size,width,height,boxes,theme,strength):
+def _backdrop(path_string,mtime_ns,size,width,height,boxes,theme,strength,dpr=1.0):
     path=Path(path_string)
     with Image.open(path) as original:
         source=original.convert('RGBA')
-    # Fill horizontally with uniform scaling, crop vertically; never stretch axes.
+    # Single-step scale to exact output physical pixels (shrink if wider, stretch if narrower)
     scale=max(width/source.width,height/source.height)
     source=source.resize((round(source.width*scale),round(source.height*scale)),Image.Resampling.LANCZOS)
     x=max(0,(source.width-width)//2)
     y=max(0,round((source.height-height)*.46))
     scene=source.crop((x,y,x+width,y+height))
-    scene=scene.filter(ImageFilter.GaussianBlur(blur_radius(strength)))
+    if strength > 0:
+        scene=scene.filter(ImageFilter.GaussianBlur(blur_radius(strength)*dpr))
     # Only a light veil; CSS .bento-card/.gear draws the glass panels cleanly.
     veil=(4,10,22,22) if theme=='dark' else (250,253,255,18)
     scene=Image.alpha_composite(scene,Image.new('RGBA',scene.size,veil))
     return image_uri(scene)
 
 
-def compact_backdrop(theme,geometry,strength=10):
-    chosen=choose_background(theme)
-    stat=chosen.stat()
-    return {'compact_background_uri':_backdrop(str(chosen.resolve()),stat.st_mtime_ns,stat.st_size,
-              geometry.width,geometry.height,geometry.boxes,theme,strength),
-            'compact_background_name':chosen.name,'compact_geometry':geometry}
+def compact_backdrop(theme,geometry,strength=0,*,dpi=None):
+    from .theme import effective_dpr
+    dpr = effective_dpr(dpi)
+    phys_w = max(1, round(geometry.width * dpr))
+    phys_h = max(1, round(geometry.height * dpr))
+    try:
+        chosen=choose_background(theme)
+        stat=chosen.stat()
+        return {'compact_background_uri':_backdrop(str(chosen.resolve()),stat.st_mtime_ns,stat.st_size,
+                  phys_w,phys_h,geometry.boxes,theme,strength,dpr),
+                'compact_background_name':chosen.name,'compact_geometry':geometry}
+    except (ValueError, OSError):
+        from .glass import abstract_scene
+        scene = abstract_scene(phys_w, phys_h, theme)
+        return {'compact_background_uri': image_uri(scene),
+                'compact_background_name': 'abstract-fallback', 'compact_geometry': geometry}
 
 
 WIDE_WIDTH = 1228
@@ -95,27 +108,49 @@ WIDE_HEIGHT = 810
 
 
 def wide_background_candidates(theme=None):
-    root = BACKGROUND_ROOT/'wallpaper'
-    return tuple(sorted(p for folder in (('day',) if theme=='light' else ('night',) if theme=='dark' else ('day','night')) for p in (root/folder).rglob('*')
-                        if p.is_file() and p.suffix.lower() in ('.jpg','.jpeg','.png','.webp')))
+    themes = ('light',) if theme == 'light' else ('dark',) if theme == 'dark' else ('light', 'dark')
+    found = []
+    for t in themes:
+        for d in landscape_dirs(t):
+            if d.is_dir():
+                files = sorted(
+                    p for p in d.iterdir()
+                    if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+                )
+                if files:
+                    found.extend(files)
+                    break
+    return tuple(found)
 
 
 @lru_cache(maxsize=18)
-def _wide_photo(path_string,mtime_ns,size):
+def _wide_photo(path_string,mtime_ns,size,width,height,strength=0,dpr=1.0):
     from PIL import ImageOps
     with Image.open(path_string) as original:
-        scene = ImageOps.fit(original.convert('RGB'), (WIDE_WIDTH,WIDE_HEIGHT),
+        scene = ImageOps.fit(original.convert('RGB'), (width, height),
                              method=Image.Resampling.LANCZOS, centering=(.5,.5))
+    if strength > 0:
+        scene = scene.filter(ImageFilter.GaussianBlur(blur_radius(strength)*dpr))
     return image_uri(scene)
 
 
-def wide_backdrop(theme='light', strength=20, *, background_name=None):
-    """Sharp full-bleed photo. Compact alone retains configured background blur."""
+def wide_backdrop(theme='light', strength=0, *, background_name=None, dpi=None):
+    """Single-step scale to exact output physical pixels (shrink if wider, stretch if narrower)."""
+    from .theme import effective_dpr
+    dpr = effective_dpr(dpi)
+    phys_w = max(1, round(WIDE_WIDTH * dpr))
+    phys_h = max(1, round(WIDE_HEIGHT * dpr))
     choices = wide_background_candidates(theme)
     if not choices:
-        raise ValueError('宽版wallpaper/day与night背景缺失，请检查安装素材')
-    root = BACKGROUND_ROOT/'wallpaper'
-    chosen = next((p for p in choices if p.relative_to(root).as_posix()==background_name), None) or random.choice(choices)
-    stat = chosen.stat()
-    return dict(wide_background_uri=_wide_photo(str(chosen.resolve()),stat.st_mtime_ns,stat.st_size),
-                wide_background_name=chosen.relative_to(root).as_posix())
+        from .glass import abstract_scene
+        return dict(wide_background_uri=image_uri(abstract_scene(phys_w, phys_h, theme)),
+                    wide_background_name='abstract-fallback')
+    chosen = next((p for p in choices if p.name == background_name), None) or random.choice(choices)
+    try:
+        stat = chosen.stat()
+        return dict(wide_background_uri=_wide_photo(str(chosen.resolve()), stat.st_mtime_ns, stat.st_size, phys_w, phys_h, strength, dpr),
+                    wide_background_name=chosen.name)
+    except OSError:
+        from .glass import abstract_scene
+        return dict(wide_background_uri=image_uri(abstract_scene(phys_w, phys_h, theme)),
+                    wide_background_name='abstract-fallback')

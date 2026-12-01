@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/Genshin-bots/gsuid_core"><img src="https://img.shields.io/badge/Framework-GsCore-8A2BE2?style=flat-square" alt="Framework: GsCore"></a>
   <a href="https://github.com/dddada123/BlablaBot/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License: MIT"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.4.02-ff69b4?style=flat-square" alt="Version: 1.4.02"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.4.15-ff69b4?style=flat-square" alt="Version: 1.4.15"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-%E2%89%A53.10-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python: ≥3.10"></a>
   <a href="https://github.com/dddada123/BlablaBot/stargazers"><img src="https://img.shields.io/github/stars/dddada123/BlablaBot?style=flat-square" alt="GitHub Stars"></a>
 </p>
@@ -37,7 +37,7 @@
 
 ---
 
-> **当前版本：1.4.02**
+> **当前版本：1.4.15**
 >
 > - **全新 Bento 视觉体系与亮暗双主题精调**：全面升级 `#bla信息`（Bento v3 非对称名片）、横/纵版角色练度卡（支持亮色图标 90% 深灰反色与低扩散白外发光、通透玻璃衬底）及 `#bla出刀` 双列「龙傲天 / 活菩萨」榜单；拆分 `#bla卡片`（主力妮姬）与 `#bla图鉴`（含灰阶未解锁角色）。
 > - **Blablalink 通用攻略查询与官网活动日历**：无需登录即可查询 `nk<角色/别名/关键词>攻略`、`#bla攻略查询`（支持翻页、默认双气泡 20 条与 120 秒 `#bla查询1~20` 点选，与角色歧义/拼写相近候选共用点选路由）、`#bla会战攻略` 与高还原 `#bla日历`，全面迁移至 GsCore 内置原生渲染引擎。
@@ -157,21 +157,21 @@ python -m pip install -r plugins/BlablaBot/requirements.txt
 ### Bot 主管理指令
 | 命令 | 说明 |
 |---|---|
-| `#bla自检` / `#bla清理缓存 [确认]` | 检查插件目录、依赖与缓存健康度，或安全清理可再生衍生缓存 |
-| `#bla日志导出[数字]` | 导出最近 `1~1440` 分钟脱敏诊断日志 MD（推荐 `#bla日志导出5`） |
-| `#bla攻略重索引 [清空]` | 重新回溯全量攻略索引（默认保留长图缓存；追加 `清空` 则清库重建） |
-| `#bla数据库更新` / `#bla数据库更新 状态` | 手动触发或查看公开角色库与图库维护进度 |
-| `nk<角色名>新增别名<别名>` | 添加全局角色别名（如 `#bla红莲暗影新增别名黑莲`） |
-| `#bla注销别名 <别名>` / `#bla别名导出` | 屏蔽指定别名（含内置默认别名）或导出当前完整别名表 MD |
-| `#bla账号列表` / `#bla绑定列表` | 查看绑定概览（群内号码自动脱敏，私聊完整显示） |
-| `#bla群查询 开启/关闭/状态` | 管理本群查询权限及当前状态 |
-| `#bla群黑名单` / `#bla群白名单` / `#bla用户黑名单` / `#bla用户白名单` | 维护群聊与用户四名单权限控制 |
-| `#bla刷新兑换码` | 手动刷新官方 / GameWith 公开兑换码库存 |
-| `#bla启用自动兑换码` / `#bla停用自动兑换码` | 自动兑换系统总开关 |
-| `#bla全群自动兑换码` / `#bla全员自动兑换码` | 批量开启本群或全员自动兑换（对应 `#bla关闭全群/全员自动兑换码`） |
-| `#bla签到查询 [页码]` | 查询本群已知账号的当日签到确认状态 |
-| `#bla签到群通知 开启/关闭/状态` | 管理当前群的签到汇总通知（快捷：`#bla开启/关闭签到群通知`） |
-| `#bla全群签到通知 开启/关闭/状态` | 批量设置全部群通知策略（支持单群后续覆盖） |
+| `nk自检 [卡片/转发/文字]` / `nk清理缓存 [确认]` | 生成 Bento 自检卡片（默认不@人，支持转发/纯文本三模式），或安全清理可再生衍生缓存 |
+| `nk日志导出[数字]` | 导出最近 `1~1440` 分钟脱敏诊断日志 MD（推荐 `nk日志导出5`） |
+| `nk攻略重索引 [清空]` | 重新回溯全量攻略索引（默认保留长图缓存；追加 `清空` 则清库重建） |
+| `nk数据库更新` / `nk数据库更新 状态` | 手动触发或查看公开角色库与图库维护进度 |
+| `nk<角色名>新增别名<别名>` | 添加全局角色别名（如 `nk红莲暗影新增别名黑莲`） |
+| `nk注销别名 <别名>` / `nk别名导出` | 屏蔽指定别名（含内置默认别名）或导出当前完整别名表 MD |
+| `nk账号列表` / `nk绑定列表` | 查看绑定概览（群内号码自动脱敏，私聊完整显示） |
+| `nk群查询 开启/关闭/状态` | 管理本群查询权限及当前状态 |
+| `nk群黑名单` / `nk群白名单` / `nk用户黑名单` / `nk用户白名单` | 维护群聊与用户四名单权限控制 |
+| `nk刷新兑换码` | 手动刷新官方 / GameWith 公开兑换码库存 |
+| `nk启用自动兑换码` / `nk停用自动兑换码` | 自动兑换系统总开关 |
+| `nk全群自动兑换码` / `nk全员自动兑换码` | 批量开启本群或全员自动兑换（对应 `nk关闭全群/全员自动兑换码`） |
+| `nk签到查询 [页码]` | 查询本群已知账号的当日签到确认状态 |
+| `nk签到群通知 开启/关闭/状态` | 管理当前群的签到汇总通知（快捷：`nk开启/关闭签到群通知`） |
+| `nk全群签到通知 开启/关闭/状态` | 批量设置全部群通知策略（支持单群后续覆盖） |
 
 ---
 

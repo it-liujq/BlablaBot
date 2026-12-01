@@ -27,8 +27,10 @@ from .source import (
     download_image_for_guide,
     encode_static_image,
     extract_image_urls,
+    extract_video_preview_targets,
     get_image_pacer,
     sanitize_html_for_takumi,
+    _ALLOWED_VIDEO_HOSTS,
 )
 
 BATCH_IMAGE_TIMEOUT_SECONDS = 60.0
@@ -70,17 +72,20 @@ async def _fetch_post_images(
     http: httpx.AsyncClient | None = None,
     image_cache_dir: Path | None = None,
     pacer=None,
+    seed: dict[str, str] | None = None,
 ) -> tuple[dict[str, str], list[str]]:
     """Download/reuse embedded post images via adaptive pacer, 1x retry, and 60s batch timeout."""
     if not urls:
-        return {}, []
+        return dict(seed or {}), []
     t0 = time.monotonic()
     pacer = pacer or get_image_pacer()
-    result: dict[str, str] = {}
+    result: dict[str, str] = dict(seed or {})
     pending: list[str] = []
     if image_cache_dir is not None:
         image_cache_dir.mkdir(parents=True, exist_ok=True)
         for u in urls:
+            if u in result:
+                continue
             p = _url_cache_file(image_cache_dir, u)
             if p.is_file():
                 try:
@@ -92,7 +97,7 @@ async def _fetch_post_images(
                     pass
             pending.append(u)
     else:
-        pending = list(urls)
+        pending = [u for u in urls if u not in result]
 
     total_bytes = 0
     retried_count = 0
@@ -256,6 +261,7 @@ def render_guide_html(
         'title': loc_title,
         'body_html': body_html,
         'author_name': loc_author,
+        'author_label': '官方来源' if '官方' in loc_author else '攻略作者',
         'category_label': loc_cat,
         'post_url': post_url,
         'hero_art': _alice_icon_uri(),
@@ -272,6 +278,69 @@ def render_guide_html(
     return apply_font_html(raw_html, embed=False, skip_localize=True)
 
 
+async def _extract_video_frame_uri(url: str) -> str | None:
+    """Download a bounded prefix of a direct MP4/WebM video and extract the first non-black frame."""
+    from urllib.parse import urlsplit
+    parsed = urlsplit(str(url or '').strip())
+    prefixes = _ALLOWED_VIDEO_HOSTS.get(parsed.hostname or '')
+    if parsed.scheme != 'https' or not prefixes or not any(parsed.path.startswith(p) for p in prefixes):
+        return None
+    import os
+    import tempfile
+    tmp_path = None
+    try:
+        chunks = []
+        total = 0
+        max_video_bytes = 6 * 1024 * 1024
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=False) as client:
+            async with client.stream('GET', url, headers={'Referer': 'https://www.blablalink.com/'}) as resp:
+                resp.raise_for_status()
+                async for part in resp.aiter_bytes():
+                    chunks.append(part)
+                    total += len(part)
+                    if total >= max_video_bytes:
+                        break
+        raw_video = b''.join(chunks)
+        if not raw_video:
+            return None
+        fd, tmp_name = tempfile.mkstemp(suffix='.mp4')
+        tmp_path = Path(tmp_name)
+        os.close(fd)
+        tmp_path.write_bytes(raw_video)
+
+        def _decode_frame() -> str | None:
+            import cv2
+            cap = cv2.VideoCapture(str(tmp_path))
+            try:
+                chosen = None
+                for _ in range(15):
+                    ok, frame = cap.read()
+                    if not ok or frame is None:
+                        break
+                    chosen = frame
+                    if float(frame.mean()) >= 12.0:
+                        break
+                if chosen is None:
+                    return None
+                ok_enc, enc = cv2.imencode('.jpg', chosen, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+                if not ok_enc:
+                    return None
+                static_bytes, mime = encode_static_image(bytes(enc), max_width=920, quality=82)
+                return bytes_to_data_uri(static_bytes, mime)
+            finally:
+                cap.release()
+
+        return await asyncio.to_thread(_decode_frame)
+    except Exception:
+        return None
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 async def render_post_long_image_with_meta(
     post: dict,
     *,
@@ -285,6 +354,7 @@ async def render_post_long_image_with_meta(
     http: httpx.AsyncClient | None = None,
     image_map: dict[str, str] | None = None,
     image_cache_dir: Path | None = None,
+    image_seed: dict[str, str] | None = None,
 ) -> tuple[bytes, list[str]]:
     """Render a Blablalink post dict into JPEG long image + failed image URL list."""
     uid = str(post.get('post_uuid') or '').strip()
@@ -294,12 +364,22 @@ async def render_post_long_image_with_meta(
     failed_urls: list[str] = []
     if image_map is None:
         img_urls = extract_image_urls(content_html)
+        vid_posters, vid_streams = extract_video_preview_targets(content_html)
+        for u in vid_posters:
+            if u not in img_urls:
+                img_urls.append(u)
         image_map, failed_urls = await _fetch_post_images(
             img_urls,
             referer=url,
             http=http,
             image_cache_dir=image_cache_dir,
+            seed=image_seed,
         )
+        for key_url, stream_url in vid_streams[:2]:
+            if key_url not in image_map:
+                frame_uri = await _extract_video_frame_uri(stream_url)
+                if frame_uri:
+                    image_map[key_url] = frame_uri
     # Localize lightweight HTML markup once BEFORE embedding multi-MB base64 data URIs.
     localized_content = localize_html(content_html, language=resolved_lang)
     body_html = sanitize_html_for_takumi(localized_content, image_map)

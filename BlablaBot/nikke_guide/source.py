@@ -25,6 +25,12 @@ MAX_LIST_BYTES = 4 * 1024 * 1024
 _ALLOWED_HOSTS = {
     'sg-cdn.blablalink.com': ('/standalonesite/ugc/public/image/', '/cms/nrft/feeds/pic/'),
     'truth.bahamut.com.tw': ('/s01/',),
+    'i.ytimg.com': ('/vi/',),
+    'img.youtube.com': ('/vi/',),
+}
+
+_ALLOWED_VIDEO_HOSTS = {
+    'sg-cdn.blablalink.com': ('/standalonesite/ugc/public/video/', '/cms/nrft/feeds/'),
 }
 
 
@@ -66,6 +72,55 @@ def extract_image_urls(content_html: str) -> list[str]:
         if url and url not in urls:
             urls.append(url)
     return urls
+
+
+def _youtube_thumb_url(url: str) -> str | None:
+    parsed = urlsplit(str(url or '').strip())
+    host = (parsed.hostname or '').lower()
+    if host not in ('www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtube-nocookie.com'):
+        return None
+    vid = ''
+    if host == 'youtu.be':
+        vid = parsed.path.lstrip('/').split('/')[0]
+    elif '/embed/' in parsed.path:
+        vid = parsed.path.split('/embed/', 1)[1].split('/')[0]
+    elif '/shorts/' in parsed.path:
+        vid = parsed.path.split('/shorts/', 1)[1].split('/')[0]
+    elif 'v=' in parsed.query:
+        for part in parsed.query.split('&'):
+            if part.startswith('v='):
+                vid = part[2:]
+                break
+    if re.fullmatch(r'[A-Za-z0-9_-]{6,20}', vid):
+        return f'https://i.ytimg.com/vi/{vid}/hqdefault.jpg'
+    return None
+
+
+def extract_video_preview_targets(content_html: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Return (image_preview_urls, direct_video_targets[(key_url, video_url)]) from <video>/<iframe>."""
+    image_urls: list[str] = []
+    video_targets: list[tuple[str, str]] = []
+    html_text = str(content_html or '')
+
+    for tag_body in re.findall(r'<video\b([^>]*)>(.*?)</video>', html_text, re.I | re.S):
+        attrs_raw, inner = tag_body
+        poster_m = re.search(r'poster=["\']([^"\']+)["\']', attrs_raw, re.I)
+        src_m = re.search(r'src=["\']([^"\']+)["\']', attrs_raw, re.I) or re.search(r'<source\b[^>]*src=["\']([^"\']+)["\']', inner, re.I)
+        poster = unescape(poster_m.group(1)).strip() if poster_m else ''
+        vsrc = unescape(src_m.group(1)).strip() if src_m else ''
+        if poster:
+            if poster not in image_urls:
+                image_urls.append(poster)
+        elif vsrc and (vsrc, vsrc) not in video_targets:
+            video_targets.append((vsrc, vsrc))
+
+    for raw in re.findall(r'<iframe\b[^>]*src=["\']([^"\']+)["\']', html_text, re.I):
+        src = unescape(raw).strip()
+        thumb = _youtube_thumb_url(src)
+        if thumb and thumb not in image_urls:
+            image_urls.append(thumb)
+
+    return image_urls, video_targets
 
 
 def extract_lead_image_url(content_html: str, *, category: str = 'character') -> str | None:
@@ -563,6 +618,42 @@ def split_text_chunks(text: str, *, footer: str = '', limit: int = 2800) -> list
     return chunks
 
 
+def _data_uri_size(uri: str) -> tuple[int, int] | None:
+    """Return (width, height) of an embedded data-URI image, or None when unreadable."""
+    try:
+        import base64 as _b64
+        import io as _io
+        from PIL import Image as _Image
+        head, _, payload = str(uri).partition(',')
+        if 'base64' not in head or not payload:
+            return None
+        with _Image.open(_io.BytesIO(_b64.b64decode(payload))) as im:
+            return im.size
+    except Exception:
+        return None
+
+
+PORTRAIT_COVER_WIDTH = 760  # 竖版封面宽（正文约 1012px 的 76%），高度按原图比例算
+
+
+def _video_block(resolved: str) -> str:
+    """按封面真实长宽比选择视频区块尺寸。
+
+    竖版：只占 PORTRAIT_COVER_WIDTH 宽并居中，高度按原图比例给出，contain 正好铺满、无黑边。
+    横版：保持整宽 + 固定 520px 高（样式在 guide_post_v2.css 的 .post-video-frame）。
+    """
+    size = _data_uri_size(resolved)
+    portrait = bool(size and size[1] > size[0] * 1.1)
+    style = f'background-image:url(&quot;{escape(resolved, quote=True)}&quot;)'
+    if portrait:
+        height = max(240, round(PORTRAIT_COVER_WIDTH * size[1] / size[0]))
+        style += f';height:{height}px'
+    return (f'<div class="post-video-wrap{" portrait" if portrait else ""}">'
+            f'<div class="post-video-frame" style="{style}">'
+            '<div class="post-video-badge"><span class="pv-play"></span>视频预览</div>'
+            '</div></div>')
+
+
 class _TakumiHtmlSanitizer(HTMLParser):
     """Rewrite Blablalink Quill HTML into clean takumi-safe markup with local image data URIs."""
 
@@ -599,7 +690,31 @@ class _TakumiHtmlSanitizer(HTMLParser):
         if tag == 'span' and 'ql-ui' in attr_map.get('class', ''):
             self._skip_ql_ui = 1
             return
-        if tag in ('script', 'style', 'iframe', 'video'):
+        if tag in ('script', 'style'):
+            self._skip_ql_ui = 1
+            return
+        if tag == 'video':
+            poster = unescape(attr_map.get('poster', '')).strip()
+            src = unescape(attr_map.get('src', '')).strip()
+            resolved = self.image_map.get(poster) or self.image_map.get(src)
+            if resolved:
+                self.parts.append(
+                    _video_block(resolved)
+                )
+            else:
+                self.parts.append('<div class="post-video-missing"><span class="pv-play pv-play-dark"></span>内含视频内容，请扫码查看原帖</div>')
+            self._skip_ql_ui = 1
+            return
+        if tag == 'iframe':
+            src = unescape(attr_map.get('src', '')).strip()
+            thumb = _youtube_thumb_url(src) or ''
+            resolved = self.image_map.get(thumb) or self.image_map.get(src)
+            if resolved:
+                self.parts.append(
+                    _video_block(resolved)
+                )
+            else:
+                self.parts.append('<div class="post-video-missing"><span class="pv-play pv-play-dark"></span>内含视频内容，请扫码查看原帖</div>')
             self._skip_ql_ui = 1
             return
         if tag == 'img':
@@ -654,7 +769,22 @@ class _TakumiHtmlSanitizer(HTMLParser):
     def handle_data(self, data):
         if self._skip_ql_ui > 0:
             return
-        self.parts.append(escape(data, quote=False))
+        text = str(data or '').replace('\r\n', '\n').replace('\r', '\n')
+        if not text:
+            return
+        if '\n' not in text:
+            self.parts.append(escape(text, quote=False))
+            return
+        # Ignore pure indentation whitespace between block tags while preserving real line breaks.
+        if not text.strip():
+            return
+        for part in re.split(r'(\n+)', text):
+            if not part:
+                continue
+            if part.startswith('\n'):
+                self.parts.append('<div class="post-gap"></div>' if len(part) >= 2 else '<br />')
+            else:
+                self.parts.append(escape(part, quote=False))
 
     def handle_entityref(self, name):
         if self._skip_ql_ui <= 0:
