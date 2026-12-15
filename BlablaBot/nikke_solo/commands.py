@@ -13,7 +13,7 @@ from ..nikke_user.auth_state import unavailable_message, RELOGIN, is_login_error
 from ..nikke_api.client import NikkeApiError, NikkeLoginRequired
 from ..nikke_status.service import binding_key
 from ..nikke_logs.store import record_failure, request_scope, event
-from .service import NOTICE, SoloUnavailable, owned_account, capture
+from .service import SITE, SoloUnavailable, owned_account, capture
 from .draw import draw_solo, get_solo_theme_mode
 from ..nikke_render.theme import get_card_theme
 from ..nikke_api.client import REGIONS, HMT_REGION
@@ -25,14 +25,15 @@ from .errors import SoloTransient, RetryAborted
 from .resilience import RetryBudget, RequestGate, IDLE_SECONDS
 from .loading import BrowserRecovery
 from .queue import browser_queue
-from ..nikke_privacy.service import begin_recommendation, schedule_restore, get_service as privacy_service, LABELS, PrivacyError
+from ..nikke_privacy.service import begin_recommendation, schedule_restore, get_service as privacy_service, LABELS, ITEM_LABELS, PrivacyError
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 sv_solo = SV('妮姬个人突袭推荐（实验性）',pm=6,priority=3)
 _requests = RequestGate()
 _active = _requests.active
-CACHE_CHECK_SECONDS = 2
+CACHE_CHECK_SECONDS = 5
+DILDORO_FOOTER = f'详细计算：{SITE}'
 
 async def allowed(ev):
     policy = get_policy()
@@ -59,7 +60,7 @@ async def _solo_command(bot,ev,state=None):
         selection = parse_selection(ev.text)
     except ValueError:
         from ..nikke_message.persona import send_reply
-        await send_reply(bot, ev, f'用法：{command_prefix()}个人突袭推荐[火/水/风/电/铁][刷新] [亮色/暗色/随机]；支持燃烧/水冷/风压/电击/铁甲及单人突袭推荐。不填属性自动跟随网站赛季，练度变化请刷新。', at_sender=True)
+        await send_reply(bot, ev, f'用法：{command_prefix()}个人突袭推荐[火/水/风/电/铁][刷新] [亮色/暗色/随机]（不填属性默认跟随当期赛季）', at_sender=True)
         return
     refresh = selection.refresh
     refresh_command = f'{command_prefix()}个人突袭推荐{selection.suffix}刷新'
@@ -114,11 +115,14 @@ async def _solo_command(bot,ev,state=None):
                     # Do not label old results as current when the latest season is unknown.
                     raise SoloUnavailable('本次赛季检查未完成，未使用旧缓存。' + str(exc) if isinstance(exc, ValueError)
                                           else '本次赛季检查失败，请稍后重试；尚未确认是否已有本期排行。') from None
+            unchecked_cache = False
             if image is not None:
                 try:
                     if latest is None:
+                        monitor = get_monitor()
+                        inspect_fn = monitor.inspect_cached if hasattr(monitor, 'inspect_cached') else monitor.inspect
                         latest = await asyncio.wait_for(
-                            retries.run(lambda:get_monitor().inspect(selection.mode, SERVERS[int(bind.area_id)][0]),
+                            retries.run(lambda: inspect_fn(selection.mode, SERVERS[int(bind.area_id)][0]),
                                         valid=retry_allowed, timeout=IDLE_SECONDS), timeout=CACHE_CHECK_SECONDS)
                     if not image.site or revision(latest) != revision(image.site) or (latest.get('active') is not False and time.time()-image.captured_at >= 21600):
                         fallback, image = image, None
@@ -126,7 +130,7 @@ async def _solo_command(bot,ev,state=None):
                     raise
                 except Exception as exc:
                     record_failure('个人突袭', '网站更新检查', exc)
-                    cache_warning = '本次网站更新检查失败，以下为此前生成的缓存结果；赛季与阵容可能已有变化。\n'
+                    unchecked_cache = True
             region = REGIONS.get(int(bind.area_id)) or (HMT_REGION if int(bind.area_id)==91 else None)
             if image is not None and region is not None:
                 from .identity import prepare_identity
@@ -143,9 +147,9 @@ async def _solo_command(bot,ev,state=None):
                             cache.save(key,image,style,png)
                         except (OSError,ValueError) as exc:
                             logger.warning(f'[BlablaBot] solo cache write error_type={type(exc).__name__}')
-                stamp = datetime.fromtimestamp(image.captured_at,ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d %H:%M')
-                reply = [MessageSegment.image(png), cache_warning + f'已使用本地缓存（{stamp} 北京时间生成，最长保存5天，读取不顺延）。\n'
-                         f'如练度发生了变化，请发送{refresh_command}重新导入并计算。']
+                from ..nikke_message.persona import solo_cache_reply
+                stamp = datetime.fromtimestamp(image.captured_at,ZoneInfo('Asia/Shanghai')).strftime('%m-%d %H:%M')
+                reply = [MessageSegment.image(png), solo_cache_reply(stamp, refresh_command, SITE, unchecked=unchecked_cache)]
             else:
                 await enter_queue()
                 previous_key = key
@@ -159,10 +163,19 @@ async def _solo_command(bot,ev,state=None):
                         fallback = None
                     async def prepare():
                         account = await owned_account(client,bind)
-                        async def opening(original):
+                        async def opening(originals):
                             try:
                                 from ..nikke_message.persona import send_reply, solo_privacy_text
-                                await send_reply(bot, ev, solo_privacy_text(LABELS[original]), at_sender=True)
+                                if isinstance(originals, dict):
+                                    parts = []
+                                    for k, val in originals.items():
+                                        name = ITEM_LABELS.get(k, k)
+                                        state_txt = ('关闭' if val == 0 else '开启') if k == 'show_my_game_card' else LABELS.get(val, str(val))
+                                        parts.append(f'{name}（{state_txt}）')
+                                    desc = '、'.join(parts)
+                                else:
+                                    desc = LABELS.get(originals, str(originals))
+                                await send_reply(bot, ev, solo_privacy_text(desc), at_sender=True)
                             except Exception as exc:
                                 record_failure('个人突袭', '临时公开提示发送', exc)
                                 raise RetryAborted() from None
@@ -189,9 +202,9 @@ async def _solo_command(bot,ev,state=None):
                                 cache.save(key,image,style,png)
                             except (OSError,ValueError) as exc:
                                 logger.warning(f'[BlablaBot] solo cache write error_type={type(exc).__name__}')
-                                return [MessageSegment.image(png),'计算成功，但本地缓存保存失败，请管理员检查存储。']
-                        return [MessageSegment.image(png),
-                                f'已重新同步本人公开养成并计算；后续查询先检查赛季更新。练度变化可发送{refresh_command}重新计算数据。']
+                                return [MessageSegment.image(png), f'计算成功，但本地缓存保存失败。\n{DILDORO_FOOTER}']
+                        from ..nikke_message.persona import solo_fresh_reply
+                        return [MessageSegment.image(png), solo_fresh_reply(refresh_command, SITE)]
                     reply = await asyncio.wait_for(prepare(),timeout=720)
     except NikkeLoginRequired:
         if bind is not None:mark_invalid(bind,401)
@@ -199,8 +212,8 @@ async def _solo_command(bot,ev,state=None):
     except RetryAborted:
         return
     except SoloTransient as exc:
-        detail = f'最后阶段：{exc.stage}。' if exc.stage else ''
-        reply = f'个人突袭推荐暂未完成：最多3轮静默尝试仍无响应，本次请求已停止。{detail}请稍后再试。'
+        from ..nikke_message.persona import solo_error_reply
+        reply = solo_error_reply('transient', SITE, stage=exc.stage or '')
     except (SoloUnavailable, PrivacyError) as exc:
         reply = str(exc)
     except NikkeApiError as exc:
@@ -209,11 +222,13 @@ async def _solo_command(bot,ev,state=None):
         reply = RELOGIN if is_login_error(exc) else '本人账号资料查询失败，请稍后重试。'
     except asyncio.TimeoutError as exc:
         record_failure('个人突袭', '总等待', exc)
-        reply = '个人突袭推荐等待超时，请稍后重试或直接访问dildoro.com。'
+        from ..nikke_message.persona import solo_error_reply
+        reply = solo_error_reply('timeout', SITE)
     except Exception as exc:
         record_failure('个人突袭', '命令执行', exc)
         logger.warning(f'[BlablaBot] solo experimental error_type={type(exc).__name__}')
-        reply = '实验性个人突袭推荐暂不可用，可能是网站更新或服务繁忙，请稍后重试或直接访问dildoro.com。'
+        from ..nikke_message.persona import solo_error_reply
+        reply = solo_error_reply('error', SITE)
     finally:
         if client is not None:
             try:
@@ -226,17 +241,18 @@ async def _solo_command(bot,ev,state=None):
             if latest is not None:
                 fallback = replace(fallback, site={**fallback.site, 'current_raid': latest.get('current_raid'), 'active': latest.get('active'), '_listing': latest.get('_listing', {})})
             png = await draw_solo(fallback,bind,REGIONS.get(int(bind.area_id)) or HMT_REGION,theme=theme)
-            stamp = datetime.fromtimestamp(fallback.captured_at,ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d %H:%M')
-            reply = [MessageSegment.image(png),f'本次养成同步或重新计算未完成：{reply}\n以下为此前生成的结果（{stamp} 北京时间），赛季与阵容可能已有变化。可用{refresh_command}重试。']
+            from ..nikke_message.persona import solo_fallback_reply
+            stamp = datetime.fromtimestamp(fallback.captured_at,ZoneInfo('Asia/Shanghai')).strftime('%m-%d %H:%M')
+            reply = [MessageSegment.image(png), solo_fallback_reply(stamp, str(reply), refresh_command, SITE)]
         except Exception as exc:
             record_failure('个人突袭','旧结果重绘',exc)
     if reply is not None and state.lease is not None:
-        note = ('\n截图完成后立即返回，官网妮姬公开将在后台恢复为原设置（'+LABELS[state.lease.original]+
-                '）；无需等待关闭。可用'+command_prefix()+'妮姬公开状态检查。')
+        from ..nikke_message.persona import solo_privacy_restore_note
+        note = '\n' + solo_privacy_restore_note(command_prefix())
         if isinstance(reply,list):
             reply.append(note)
         else:
-            reply += '\n官网临时公开将在后台恢复原设置，可用'+command_prefix()+'妮姬公开状态检查。'
+            reply += note
     if reply is not None and await allowed(ev):
         from ..nikke_message.persona import send_reply
         if bind is None:

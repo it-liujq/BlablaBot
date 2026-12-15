@@ -18,7 +18,7 @@ from gsuid_core.sv import SV
 
 from ..nikke_commands import command_prefix
 from ..nikke_login.commands import get_base_url
-from ..nikke_login.session import sessions
+from ..nikke_login.session import format_pair_code, sessions
 from .api import LPassAPI, LPassAuthError, LPassCookie, LPassError, parse_cookie
 from .auth import LoginError, login_with_password, verify
 from .report import (render, render_auto_status, render_bind, render_compact,
@@ -116,11 +116,15 @@ async def lpass_bind(bot: Bot, ev: Event):
             session.notify_ws = str(getattr(ev, "WS_BOT_ID", "") or "")
             session.notify_self = str(getattr(ev, "bot_self_id", "") or "")
         url = f"{get_base_url()}/nikke/lpass/{session.token}"
-        await _reply(bot, ev, 
+        pair = format_pair_code(getattr(session, "pair_code", ""))
+        await _reply(bot, ev,
             "请在浏览器打开下面的链接登录 LEVEL INFINITE PASS（10 分钟内有效）：\n"
             f"{url}\n\n"
-            "登录成功后 Bot 会自动保存登录态；也可以用私聊发 "
-            "「#LPass绑定 Cookie内容」或「#LPass绑定 邮箱 密码」。\n\n"
+            + (f"本页短匹配码：{pair}\n" if pair else "")
+            + "【推荐】安装 BlablaBot 浏览器助手（电脑版 Chrome / Edge）：\n"
+            "1. 打开上方链接 →「浏览器助手（推荐）」→ 下载并加载扩展；\n"
+            "2. 登录 pass.levelinfinite.com 后点浏览器右上角助手，自动识别本页 → 确认提取 Cookie 并绑定。\n\n"
+            "也可私聊发「#LPass绑定 Cookie内容」或「#LPass绑定 邮箱 密码」。\n"
             "绑定成功后推荐发送 #LPass开启全量签到，每天自动签到。",
             at_sender=True)
         return

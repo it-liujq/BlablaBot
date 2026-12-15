@@ -70,7 +70,7 @@ class LoginResult:
 
 @dataclass
 class CaptchaChallenge:
-    """给网页人工拖拽用的验证码快照与图形位置。"""
+    """给网页人工拖拽或点选用的验证码快照与图形位置。"""
 
     png: bytes
     width: int = 360
@@ -78,9 +78,10 @@ class CaptchaChallenge:
     piece: Optional[dict] = None
     hole: Optional[dict] = None
     slider: Optional[dict] = None
+    kind: str = "slider"  # slider | click
 
 
-CaptchaHandler = Callable[[CaptchaChallenge], Awaitable[Optional[float]]]
+CaptchaHandler = Callable[[CaptchaChallenge], Awaitable[Optional[object]]]
 
 
 def _i32(n: int) -> int:
@@ -258,29 +259,99 @@ async def _human_drag(page, sx: float, sy: float, dx: float):
     await page.mouse.up()
 
 
+_CAPTCHA_FRAME_HINTS = ("captcha", "qcloud", "gtimg", "tencentcloudcs", "cloudcachetci")
+
+
+async def _element_visible_in_dom(el) -> bool:
+    try:
+        return bool(await el.evaluate("""el => {
+            let cur = el;
+            for (let i = 0; i < 6 && cur; i++) {
+                const st = getComputedStyle(cur);
+                if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') <= 0.05) {
+                    return false;
+                }
+                const rect = cur.getBoundingClientRect();
+                if (rect.top <= -9000 || rect.left <= -9000) {
+                    return false;
+                }
+                cur = cur.parentElement;
+            }
+            return true;
+        }"""))
+    except Exception:
+        return True
+
+
 async def _find_captcha(ctx):
+    visible_best = None
+    hidden_fallback = None
     for page in ctx.pages:
         for fr in page.frames:
-            if "captcha" not in (fr.url or "").lower():
+            low_url = (fr.url or "").lower()
+            if not any(h in low_url for h in _CAPTCHA_FRAME_HINTS):
                 continue
             try:
                 el = await fr.frame_element()
                 box = await el.bounding_box()
             except Exception:
                 continue
-            if box and box["width"] > 250 and box["height"] > 150:
-                return page, el, box
+            if not box or box["width"] < 200 or box["height"] < 60:
+                continue
+            in_view = box["x"] >= -50 and box["y"] >= 0 and await _element_visible_in_dom(el)
+            area = box["width"] * box["height"]
+            if in_view:
+                if visible_best is None or area > visible_best[0]:
+                    visible_best = (area, page, el, box)
+            elif hidden_fallback is None:
+                hidden_fallback = (page, el, box)
+    if visible_best is not None:
+        _, page, el, box = visible_best
+        return page, el, box
+    if hidden_fallback is not None:
+        return hidden_fallback
     return None, None, None
 
 
-def _captcha_image_ready(png: bytes) -> bool:
+async def _detect_captcha_kind(el) -> tuple[str, str]:
+    """Return (kind, frame_id) where kind is 'slider' or 'click'."""
+    frame_id = ""
+    try:
+        frame_id = (await el.get_attribute("id")) or ""
+    except Exception:
+        pass
+    if frame_id == "tcaptcha_iframe_eo":
+        return "click", frame_id
+    try:
+        frame = await el.content_frame()
+        if frame is not None:
+            is_click = await frame.evaluate("""() => {
+                if (document.querySelector('.tc-img-select, .tc-img-select-nine, .tc-icon-float')) {
+                    return true;
+                }
+                const hasSlider = !!document.querySelector('.tc-slider-normal, .tc-drag-thumb, #tcaptcha_drag_thumb, [class*="slideBlock"], [class*="drag"]');
+                const hasUncheck = !!document.querySelector('[class*="img-select"], [class*="uncheck"], [class*="click-"]');
+                return !hasSlider && hasUncheck;
+            }""")
+            if is_click:
+                return "click", frame_id
+    except Exception:
+        pass
+    return "slider", frame_id
+
+
+def _captcha_image_ready(png: bytes, *, kind: str = "slider") -> bool:
     """Reject blank/loading views without requiring successful puzzle detection."""
     from PIL import Image, ImageStat
     try:
         with Image.open(io.BytesIO(png)) as source:
             image = source.convert('RGB')
             w, h = image.size
-            if w < 200 or h < 150:
+            if w < 200 or h < 60:
+                return False
+            if kind == "click":
+                return max(ImageStat.Stat(image).stddev) > 4
+            if h < 150:
                 return False
             # A spinner or footer on an otherwise white panel is insufficient.
             image = image.crop((int(w*.08), int(h*.18), int(w*.92), int(h*.70)))
@@ -292,7 +363,7 @@ def _captcha_image_ready(png: bytes) -> bool:
         return False
 
 
-async def _ready_captcha_shot(el):
+async def _ready_captcha_shot(el, *, kind: str = "slider"):
     """Check image decode and visual content; return CSS-pixel screenshot only."""
     try:
         frame = await el.content_frame()
@@ -302,7 +373,7 @@ async def _ready_captcha_shot(el):
         }'''):
             return None
         shot = await el.screenshot(scale='css')
-        return shot if _captcha_image_ready(shot) else None
+        return shot if _captcha_image_ready(shot, kind=kind) else None
     except Exception:
         return None
 
@@ -320,7 +391,7 @@ def decode_storage(raw: str) -> dict:
     return json.loads(base64.b64decode(raw).decode("utf-8"))
 
 
-async def _validate(cookie: str) -> bool:
+async def _validate(cookie: str, *, proxy: str = "") -> bool:
     headers = {
         "cookie": cookie,
         "x-common-params": json.dumps(
@@ -338,7 +409,11 @@ async def _validate(cookie: str) -> bool:
         "user-agent": DEFAULT_UA,
     }
     try:
-        async with httpx.AsyncClient(timeout=20) as c:
+        client_kwargs = {"timeout": 20}
+        if proxy:
+            from ..nikke_proxy.provider import ProxyEndpoint
+            client_kwargs["proxy"] = ProxyEndpoint(proxy).httpx_proxy()
+        async with httpx.AsyncClient(**client_kwargs) as c:
             r = await c.get(CHECK_LOGIN, headers=headers)
             d = r.json()
             return d.get("code") == 0 and d.get("msg") == "ok"
@@ -379,17 +454,58 @@ async def _wait_official(ctx, page, deadline, on_captcha, ready):
                 continue
 
         shot = None
+        cap_kind = "slider"
+        frame_id = ""
         while time.monotonic() < deadline:
             if await ready():
                 return
             cap_page, el, box = await _find_captcha(ctx)
             if box and box['y'] >= 0:
-                shot = await _ready_captcha_shot(el)
+                cap_kind, frame_id = await _detect_captcha_kind(el)
+                shot = await _ready_captcha_shot(el, kind=cap_kind)
                 if shot:
                     break
             await page.wait_for_timeout(250)
         if shot is None:
             raise LoginTimeout('验证码资源加载超时，请重新登录')
+        try:
+            from ..nikke_browser.runtime import diagnostic
+            diagnostic(
+                "账号登录",
+                "官方验证",
+                f"CAPTCHA_FRAME frame_id={frame_id or 'unknown'} kind={cap_kind} size={int(box['width'])}x{int(box['height'])}",
+            )
+        except Exception:
+            pass
+
+        if cap_kind == "click":
+            from PIL import Image
+            try:
+                with Image.open(io.BytesIO(shot)) as im:
+                    w, h = im.size
+            except Exception:
+                w, h = int(box["width"]), int(box["height"])
+            challenge = CaptchaChallenge(png=shot, width=w, height=h, kind="click")
+            points = await on_captcha(challenge) if on_captcha is not None else None
+            if not isinstance(points, list) or not points:
+                try:
+                    await cap_page.mouse.click(box["x"] + 18, box["y"] + box["height"] - 25)
+                except Exception:
+                    pass
+                await page.wait_for_timeout(1500)
+                continue
+            for pt in points[:12]:
+                px = max(2.0, min(float(box["width"]) - 2.0, float(pt["x"])))
+                py = max(2.0, min(float(box["height"]) - 2.0, float(pt["y"])))
+                await cap_page.mouse.click(box["x"] + px, box["y"] + py)
+                await asyncio.sleep(0.18)
+            await page.wait_for_timeout(2500)
+            if await ready():
+                solved = True
+                break
+            await page.wait_for_timeout(1200)
+            continue
+
         challenge, auto = _analyze(shot)
         dx = None
         slider_x = 34.0
@@ -435,6 +551,152 @@ async def _wait_official(ctx, page, deadline, on_captcha, ready):
         raise LoginError("官方验证未完成，请检查输入或重试")
 
 
+_BLOCKED_LOGIN_DOMAINS = (
+    "youtube.com",
+    "youtu.be",
+    "ytimg.com",
+    "googlevideo.com",
+    "googletagmanager.com",
+    "google-analytics.com",
+    "doubleclick.net",
+    "facebook.net",
+)
+_ESSENTIAL_LOGIN_HINTS = (
+    "captcha",
+    "gtimg",
+    "tcaptcha",
+    "intlgame",
+    "levelinfinite",
+    "lipass",
+    "qcloud",
+    "tencentcloudcs",
+    "cloudcachetci",
+    "007.qq.com",
+    "gjacky",
+)
+
+
+def _should_abort_login_request(url: str, resource_type: str) -> bool:
+    low = (url or "").lower()
+    if any(dom in low for dom in _BLOCKED_LOGIN_DOMAINS):
+        return True
+    if any(hint in low for hint in _ESSENTIAL_LOGIN_HINTS):
+        return False
+    if resource_type in ("media", "font"):
+        return True
+    if "/standalonesite/ugc/" in low or "/cms/nrft/" in low:
+        return True
+    return False
+
+
+class _PasswordResponses:
+    """Keep only response status/ret or network failure, never account, password, token or raw body."""
+
+    def __init__(self, page):
+        self.page = page
+        self.error = ""
+        page.on("response", self.observe)
+        page.on("requestfailed", self.observe_failed)
+
+    @staticmethod
+    def _is_login_api(raw_url: str) -> bool:
+        from urllib.parse import urlsplit
+        u = urlsplit(raw_url)
+        return (
+            u.scheme == "https"
+            and u.hostname == "li-sg.intlgame.com"
+            and u.path.startswith("/account/login")
+            and u.path != "/account/loginwithcode"
+        )
+
+    async def observe(self, response):
+        if not self._is_login_api(response.url):
+            return
+        try:
+            data = await response.json()
+            ret = data.get("ret")
+            if type(ret) is not int or response.status != 200:
+                self.error = "官网登录响应异常，请稍后重试"
+            elif ret in (0, 2170):
+                return
+            elif ret in (2004, 2005, 2011, 2012, 2100, 2101):
+                self.error = "账号或密码错误，请检查后重试"
+            elif ret in (2015, 2020, 2107):
+                self.error = "登录尝试过于频繁或账号受限，请稍后再试"
+            else:
+                self.error = "官网账号登录失败，请检查输入或稍后重试"
+        except Exception:
+            self.error = "官网登录响应异常，请稍后重试"
+
+    async def observe_failed(self, request):
+        if self._is_login_api(request.url):
+            self.error = "官网登录请求连接失败，请检查容器网络或代理设置后重试"
+
+    def check(self):
+        if self.error:
+            raise LoginError(self.error)
+
+    def close(self):
+        try:
+            self.page.remove_listener("response", self.observe)
+        except Exception:
+            pass
+        try:
+            self.page.remove_listener("requestfailed", self.observe_failed)
+        except Exception:
+            pass
+
+
+async def _dismiss_cookie_banner(page) -> None:
+    try:
+        btn = page.locator("#onetrust-accept-btn-handler")
+        if await btn.count() > 0:
+            await btn.first.click(timeout=1200)
+    except Exception:
+        pass
+
+
+async def _click_header_login_trigger(page) -> None:
+    try:
+        coords = await page.evaluate("""() => {
+            const imgs = [...document.querySelectorAll('header img, nav img, [class*="rounded-full"] img')];
+            for (const img of imgs) {
+                const r = img.getBoundingClientRect();
+                if (r.width >= 24 && r.height >= 24 && r.x >= 900 && r.y >= 0 && r.y <= 140) {
+                    return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+                }
+            }
+            return null;
+        }""")
+        if coords and isinstance(coords, dict):
+            await page.mouse.click(float(coords["x"]), float(coords["y"]))
+            return
+    except Exception:
+        pass
+    await page.mouse.click(1283, 51)
+
+
+async def _open_login_modal(page, deadline: float) -> None:
+    for attempt in range(3):
+        if time.monotonic() > deadline:
+            raise LoginTimeout("登录超时")
+        try:
+            if await page.locator("#loginPwdForm_account").is_visible():
+                return
+        except Exception:
+            pass
+        await _dismiss_cookie_banner(page)
+        await _click_header_login_trigger(page)
+        remaining_ms = max(1500, int((deadline - time.monotonic()) * 1000))
+        try:
+            await page.wait_for_selector("#loginPwdForm_account", timeout=min(7000, remaining_ms))
+            return
+        except Exception:
+            if attempt == 2:
+                raise
+            await page.wait_for_timeout(500)
+
+
 async def login(
     account: str,
     password: str,
@@ -454,14 +716,27 @@ async def login(
             raise LoginError(EMAIL_LOGIN_NOTICE)
     if area_id not in REGIONS:
         raise LoginError("请明确选择受支持的区服；港澳台服暂未支持")
-    from ..nikke_browser.runtime import manager, playwright
+    from ..nikke_browser.runtime import diagnostic, manager, playwright
 
+    stage = "浏览器启动"
+    stage_at = time.monotonic()
+
+    def enter(next_stage: str) -> None:
+        nonlocal stage, stage_at
+        now = time.monotonic()
+        diagnostic("账号登录", stage, "OK", elapsed_ms=int((now - stage_at) * 1000))
+        stage = next_stage
+        stage_at = now
+        diagnostic("账号登录", next_stage)
+
+    diagnostic("账号登录", stage)
     deadline = time.monotonic() + timeout
-    async with playwright(error_type=LoginError, operation="账号登录") as p:
+    async with playwright(error_type=LoginError, operation="账号登录", stage_getter=lambda: stage) as p:
         browser = await manager.launch(p, channel=channel, headless=headless, proxy=proxy)
 
         ctx = None
         email_feedback = None
+        pwd_feedback = None
         try:
             ctx = await browser.new_context(
                 viewport={"width": 1440, "height": 900},
@@ -470,22 +745,49 @@ async def login(
                 timezone_id="Asia/Taipei",
             )
             page = await ctx.new_page()
+
+            async def _filter_route(route):
+                if _should_abort_login_request(route.request.url, route.request.resource_type):
+                    await route.abort()
+                else:
+                    await route.fallback()
+
+            route_active = False
+            try:
+                await page.route("**/*", _filter_route)
+                route_active = True
+            except Exception:
+                route_active = False
+
+            enter("首页加载")
             await page.goto(
                 "https://www.blablalink.com/",
                 wait_until="domcontentloaded",
-                timeout=60000,
+                timeout=45000,
             )
-            await page.wait_for_timeout(5000)
-            try:
-                await page.locator("#onetrust-accept-btn-handler").click(timeout=3000)
-            except Exception:
-                pass
-            await page.wait_for_timeout(800)
 
-            await page.mouse.click(1283, 51)
-            await page.wait_for_selector("#loginPwdForm_account", timeout=15000)
+            enter("打开登录框")
+            try:
+                await _open_login_modal(page, deadline)
+            except Exception:
+                if not route_active:
+                    raise
+                # Fallback once without route filtering if official page layout changed.
+                try:
+                    await page.unroute("**/*", _filter_route)
+                except Exception:
+                    pass
+                route_active = False
+                await page.goto(
+                    "https://www.blablalink.com/",
+                    wait_until="domcontentloaded",
+                    timeout=45000,
+                )
+                await _open_login_modal(page, deadline)
+
             if on_code is not None:
                 from .email_flow import send_email_code, submit_email_code
+                enter("邮箱验证码流程")
                 email_feedback = await send_email_code(page, ctx, account, deadline, on_captcha, _wait_official)
                 account = password = ""
                 code = await on_code()
@@ -496,15 +798,28 @@ async def login(
                 finally:
                     code = ""
             else:
+                enter("填写凭据")
                 await page.fill("#loginPwdForm_account", account)
                 await page.fill("#loginPwdForm_password", password)
-                await page.get_by_text("登入", exact=True).first.click()
+                pwd_feedback = _PasswordResponses(page)
+                enter("提交登录")
+                submit_btn = page.locator('#loginPwdForm button[type="submit"]')
+                if await submit_btn.count() > 0:
+                    await submit_btn.first.click()
+                else:
+                    await page.get_by_text("登入", exact=True).first.click()
                 account = password = ""
-                await page.fill("#loginPwdForm_password", "")
+                try:
+                    await page.fill("#loginPwdForm_password", "", timeout=1500)
+                except Exception:
+                    pass
 
+            enter("等待验证")
             async def authenticated():
                 if email_feedback:
                     email_feedback.check()
+                if pwd_feedback:
+                    pwd_feedback.check()
                 return await _read_storage(page)
             await _wait_official(ctx, page, deadline, on_captcha, authenticated)
 
@@ -517,16 +832,22 @@ async def login(
             if not openid or not token:
                 raise LoginError("登录成功但未取到 openid/token")
 
+            enter("校验Cookie")
             cookie = build_cookie(openid, token, channel_id)
-            if not await _validate(cookie):
+            valid = await (_validate(cookie, proxy=proxy) if proxy else _validate(cookie))
+            if not valid:
                 raise LoginError("Cookie 校验失败，请重试")
 
+            enter("读取区服角色")
             cred = Credentials(openid, token, channel_id, expire_at=expire_at)
             try:
-                region, role = await selected_role(cred, area_id)
+                region, role = await (
+                    selected_role(cred, area_id, proxy=proxy) if proxy else selected_role(cred, area_id)
+                )
             except ValueError as exc:
                 raise LoginError(str(exc)) from None
 
+            diagnostic("账号登录", stage, "OK", elapsed_ms=int((time.monotonic() - stage_at) * 1000))
             return LoginResult(
                 cookie=cookie,
                 openid=openid,
@@ -543,6 +864,8 @@ async def login(
             account = password = ""
             if email_feedback:
                 email_feedback.close()
+            if pwd_feedback:
+                pwd_feedback.close()
             try:
                 if ctx is not None:
                     await ctx.close()

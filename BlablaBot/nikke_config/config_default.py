@@ -38,9 +38,25 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
     ),
     'AliceUID_LoginMode': GsStrConfig(
         "登录方式",
-        "browser=网页账号密码或Cookie导入；cookie=网页仅开放Cookie导入。私聊导入命令保留，邮箱验证码暂不开放。",
+        "browser=网页账号密码、Cookie导入（及可选邮箱验证码）；cookie=网页仅开放Cookie导入。私聊导入命令保留，最为推荐Cookie导入。",
         "browser",
         options=["browser", "cookie"],
+    ),
+    'AliceUID_EnableEmailLogin': GsBoolConfig(
+        "启用邮箱验证码登录（实验性）",
+        "默认关闭。当前官方邮箱验证码接口调用验证大概率异常、实际基本不可用，开启后网页登录才会显示邮箱验证码入口；日常登录请优先使用导入Cookie或账号密码。",
+        False,
+    ),
+    'AliceUID_CookieHelperDownloadMode': GsStrConfig(
+        "浏览器 Cookie 助手下载通道",
+        "控制登录页下载浏览器助手的默认渠道：本机穿透优先直接从当前Bot节点下发（约58KB，版本一致、零外部依赖）；CDN镜像优先沿用图库下载节点从GitHub镜像加速拉取。弹窗内始终保留双通道备用。",
+        "本机穿透优先（推荐）",
+        options=["本机穿透优先（推荐）", "CDN镜像优先"],
+    ),
+    'AliceUID_CookieHelperStoreUrl': GsStrConfig(
+        "浏览器 Cookie 助手商店链接（可选）",
+        "留空时默认下载内置离线扩展包；若已上架 Edge / Chrome 扩展商店，填入 https:// 开头的商店链接后，登录页主按钮将优先引导前往商店一键安装。",
+        "",
     ),
     'AliceUID_LoginTTL': GsIntConfig(
         "登录链接有效期（秒）",
@@ -76,7 +92,7 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
     ),
     'AliceUID_Proxy': GsStrConfig(
         "浏览器代理",
-        "只覆盖网页登录浏览器，例如 http://127.0.0.1:7890；留空直连。代理池仅预留接口，尚未分配每用户IP",
+        "覆盖网页登录浏览器及登录后的凭证/区服校验请求，支持 http(s)://[user:pass@]host:port 或无认证 socks5://host:port；留空直连。",
         "",
         secret=True,
     ),

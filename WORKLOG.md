@@ -221,3 +221,26 @@ python -m unittest discover -s tests
   - 帮助系统采用上游新版卡片布局，同时保留本项目「LI PASS 奖励中心」分节与两行三列展示（`columns=3` + `cols-3` CSS），`CACHE_VERSION` 提升为 `1.4.15:lpass-2rows`；
   - 通知风格继续固定「默认说明文」，全包无「兔子先生」。
 - **验证**：`compileall` 通过；`ruff F821/F822/F823/E9` 通过；31 项单元测试通过；触发器 99 个无重名；5 个 LPass 入口与 `#bla` 前缀保留。
+## 19. 合并上游 1.4.16 → 1.5.0：接入 AliceUID 登录专用浏览器插件，删除 LPass 截图登录（2026-12-15）
+
+- **上游内容**：
+  - 1.4.16 细化 nk 公告匹配；1.4.17 优化账密登录体验；1.4.18 修复邮箱登录验证码；
+  - 1.4.19/1.4.20 个人突袭查论文案优化；1.4.21 新增 AliceUID 登录专用浏览器插件（MV3 Cookie 助手）；
+  - 1.4.22 优化浏览器插件体验（8 位短匹配码、自动识别登录页、CORS 白名单接口）；
+  - 1.5.0 文档维护、大版本更新与细节优化。
+  - 新增 `assets/cookie_helper/*` + `assets/aliceuid-cookie-helper.zip`；`nikke_browser/runtime.py` 统一 Playwright 启动/安装管理器；登录路由新增 `/nikke/api/ext/session`、`/nikke/api/ext/cookie` 与扩展 CORS。
+- **LPass 适配浏览器插件**：
+  - `nikke_login/routes.py` 的 `/nikke/api/ext/session`、`/nikke/api/ext/cookie`、`/nikke/api/status` 对 `session.mode == "lpass"` 转交 LPass：返回 LIPass 区服、短匹配码 `pair_code`、状态、TTL，接收 `lip_*` Cookie 走 `verify + LPassBind.save_bind`；
+  - `nikke_lpass/routes.py` 重写绑定页为三入口：**浏览器助手（推荐）** / 粘贴 Cookie / 账号密码；显示 `{{PAIR_CODE}}` 与 `/nikke/cookie-helper/download` 下载；新增 `lpass_status_data`、`lpass_cookie_submit`、`lpass_ext_session_data`、`lpass_ext_cookie_submit`；
+  - 扩展 `assets/cookie_helper/popup.js`：`LOGIN_URL_RE` 同时接受 `/nikke/i/...` 与 `/nikke/lpass/...`；新增 `LPASS_WHITELIST_KEYS`（`lip_openid/lip_token/lip_uid/lip_channelid/lip_adult_status/lip_user_name/lip_region/lip_email/lip_expire_time`）与 `readWhitelistedLpassCookies()`（读 `*.levelinfinite.com` Cookie，拼 `k=v;`）；`state.service` 区分来源；`manifest.json` 增加 `https://*.levelinfinite.com/*` host 权限、版本 1.1.0；重新打包 zip；
+  - `#LPass绑定` 消息增加短匹配码与浏览器助手安装步骤；`nikke_help/draw.py` 更新 LPass 帮助描述；`auth.login_with_password` 改走共享 `nikke_browser.runtime.playwright` 管理器（单次启动单次关闭）。
+- **删除截图登录方式**：
+  - 删除 `nikke_lpass/auth.py` 的 `LoginFlow`、`BrowserLoginFlow`、截图/远程输入/验证码桥接等全部代码（只保留 verify / cookie 解析 / login_with_password）；
+  - 删除 `nikke_lpass/routes.py` 的 `/screen`、`/input`、`/captcha`、`/email-code`、remote HTML/JS、`_FLOWS`、`_RESULTS` 旧状态机及 `Response` 依赖；
+  - 页面不再有 remote 图片、剪贴板转发、键盘/滚轮/拖拽逻辑。
+- **无头浏览器 CPU 占满排查**：
+  - 原因 1：旧 `BrowserLoginFlow.start()` 每个 token 自起 `async_playwright().start()` + Chromium，存在 `_FLOWS[token]`/`session.login_flow`，无统一回收；`sessions.create()` 删除旧 owner session 时只 `session.cancel()`，没调用 flow.close()，导致老 Chromium/Driver 一直驻留；频繁 `#LPass绑定` 可叠多个进程。
+  - 原因 2：`_watch_browser_login` 的 deadline 900s > session ttl 600s，600s cleanup 后轮询仍继续到 900s；期间 `/screen` 每 900ms 截图刷新，浏览器渲染+截图循环持续吃 CPU。
+  - 原因 3：`flow.start()` 若在 `remote` 前抛错/被取消，没有 watcher，全靠 GC 不会关浏览器。
+  - 处理：整个截图登录链路已删除，LPass 主登录不再启动任何 Playwright；残留的 `login_with_password` 也改走 `nikke_browser.runtime` 的 `async with playwright(...)` + `browser.close()`，由共享 manager 管生命周期和自动安装。
+- **验证**：`compileall` 通过；`ruff F821/F822/F823/E9` 通过；31 项单元测试通过；node --check 扩展 JS 通过；`LOGIN_URL_RE` 实测可匹配 `/nikke/lpass/<token>`；配置键全部存在无重复；版本 1.5.0。

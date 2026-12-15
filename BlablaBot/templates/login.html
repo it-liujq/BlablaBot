@@ -86,6 +86,10 @@
   .cap-tip{font-size:11px;color:rgba(255,255,255,.55);text-align:center;margin-top:8px;line-height:1.6}
   .cap-stage.aligned #piece-ghost{border-color:#7fe0b8;box-shadow:0 0 0 2px rgba(127,224,184,.35)}
   .cap-stage.aligned #hole-guide{border-color:#7fe0b8}
+  .cap-stage.click-mode{cursor:crosshair}
+  .cap-pin{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:999px;background:var(--pink);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45);pointer-events:none;z-index:5}
+  .click-actions{display:flex;gap:8px;margin-top:10px}
+  .click-actions .btn{margin-top:0;height:38px;font-size:13px}
   .slider-wrap{margin-top:14px}
   input[type=range]{width:100%;accent-color:var(--pink)}
   .range-meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:5px}
@@ -104,24 +108,53 @@
     .card{background:rgba(10,12,20,.92);padding:24px 22px 20px}
   }
   .modes .btn[aria-selected="true"]:not(:disabled){background:var(--pink)}
-  .card.cookie-mode{width:min(560px,100%)}
-  .modes{flex-wrap:wrap}.modes button{flex:1;min-width:100px}
-  .cookie-editor{position:relative;height:220px;margin:8px 0}
-  .cookie-editor textarea,.cookie-mask{width:100%;height:100%;margin:0;padding:12px;box-sizing:border-box;border-radius:10px;font:14px/22px monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;overflow:auto}
+  .modes{flex-wrap:wrap}.modes button{flex:1;min-width:100px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  .rec-badge{font-size:10.5px;line-height:1;padding:3px 6px;border-radius:999px;font-weight:700;background:rgba(232,70,124,.24);color:#ff9cbe;border:1px solid rgba(232,70,124,.38)}
+  .modes .btn[aria-selected="true"] .rec-badge{background:rgba(255,255,255,.22);color:#fff;border-color:rgba(255,255,255,.32)}
+  .cookie-quick-row{display:flex;gap:8px;margin-top:12px}
+  .cookie-quick-row .quick-btn{width:auto;margin-top:0;height:38px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:4px;text-decoration:none;white-space:nowrap;padding:0 8px}
+  #open-blabla-btn{flex:0 0 auto;padding:0 10px}
+  #open-helper-btn{flex:1 1 auto;min-width:0}
+  @media (max-width:370px){.cookie-quick-row{flex-wrap:wrap}#open-blabla-btn,#open-helper-btn{width:100%;flex:1 1 100%}}
+  .cookie-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px}
+  .cookie-label-row label{margin:0}
+  .file-trigger{border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:#fff;border-radius:7px;padding:3px 9px;font-size:11.5px;cursor:pointer;transition:.16s}
+  .file-trigger:hover{background:rgba(255,255,255,.16);border-color:rgba(232,70,124,.55)}
+  .cookie-editor{position:relative;height:96px;margin:0 0 8px}
+  .cookie-editor textarea,.cookie-mask{width:100%;height:100%;margin:0;padding:10px 12px;box-sizing:border-box;border-radius:10px;font:12.5px/19px monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;overflow:auto}
   .cookie-editor textarea{position:relative;z-index:1;resize:none;background:#fff;border:1px solid #b4bac4;color:transparent!important;-webkit-text-fill-color:transparent!important;caret-color:#25324a}
   .cookie-editor textarea::placeholder{color:#657083;-webkit-text-fill-color:#657083}
   .cookie-editor textarea::selection{color:transparent;background:#b9d9f3}
   .cookie-mask{position:absolute;inset:0;z-index:2;pointer-events:none;border:1px solid #b4bac4;background:#fff;color:#25324a;-webkit-text-fill-color:#25324a;scrollbar-width:none}
   .cookie-mask::-webkit-scrollbar{display:none}
-  .cookie-editor textarea,.cookie-mask{padding-right:48px}
+  .cookie-editor textarea,.cookie-mask{padding-right:46px}
   .cookie-editor.native-mask textarea{color:#25324a!important;-webkit-text-fill-color:#25324a!important;-webkit-text-security:disc}
   .cookie-editor.native-mask textarea::selection{color:#25324a}
   .cookie-editor.revealed textarea{-webkit-text-security:none}
   .cookie-editor.revealed textarea{color:#25324a!important;-webkit-text-fill-color:#25324a!important}
   .cookie-editor.revealed textarea::selection{color:#25324a}
-  .cookie-visibility{position:absolute;z-index:3;right:9px;top:9px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid #c2cad4;border-radius:7px;background:#f4f6f9;color:#344863;cursor:pointer}
-  .cookie-visibility svg{width:20px;height:20px}
-  #cookie-file{max-width:100%;font-size:12px}
+  .cookie-visibility{position:absolute;z-index:3;right:8px;top:8px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid #c2cad4;border-radius:7px;background:#f4f6f9;color:#344863;cursor:pointer}
+  .cookie-visibility svg{width:18px;height:18px}
+  .cookie-sub-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:rgba(255,255,255,.68);line-height:1.5;margin-top:4px}
+  .pair-inline{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
+  .pair-code-chip{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;letter-spacing:.04em}
+  .inline-copy-btn{border:0;background:transparent;color:#ff8fb5;font-size:11.5px;font-weight:600;padding:0 2px;cursor:pointer}
+  .inline-copy-btn:hover{text-decoration:underline}
+  .helper-dialog{text-align:left;padding:22px 22px 18px;max-width:min(420px,92vw)}
+  .helper-dialog h2{margin:0;font-size:17px;font-weight:700}
+  .helper-dialog .helper-sub{margin:4px 0 0;font-size:12px;color:var(--muted)}
+  .helper-dialog .helper-primary{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:14px;height:42px;font-size:13.5px}
+  .helper-alt-links{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:9px;font-size:11.5px}
+  .helper-alt-links a{color:#ff94b8;text-decoration:none}
+  .helper-alt-links a:hover{text-decoration:underline}
+  .helper-steps{margin:14px 0 0;padding:10px 12px 10px 26px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font-size:12px;line-height:1.68;color:rgba(255,255,255,.88)}
+  .helper-steps li+li{margin-top:5px}
+  .helper-steps code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.12)}
+  .ext-url-copy{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#ff9cbe;border-radius:5px;padding:0 5px;font-size:10.5px;line-height:1.5;cursor:pointer;margin-left:2px;vertical-align:baseline}
+  .ext-url-copy:hover{background:rgba(232,70,124,.22);color:#fff}
+  .helper-pair-box{margin-top:12px;padding:9px 12px;border-radius:10px;background:rgba(232,70,124,.10);border:1px solid rgba(232,70,124,.26);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+  .helper-pair-box strong{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13.5px;letter-spacing:.06em}
+  .helper-mobile-note{margin-top:10px;padding:8px 10px;border-radius:9px;background:rgba(244,190,102,.14);border:1px solid rgba(244,190,102,.32);color:#ffd58e;font-size:11.5px;line-height:1.55}
 
   /* 亮色主题（Liquid Light 登录页风格） */
   body.theme-light{
@@ -184,6 +217,19 @@
     background:rgba(25,50,82,.05);
     border-color:rgba(25,50,82,.10);
   }
+  body.theme-light .rec-badge{background:rgba(232,70,124,.12);color:#c92f64;border-color:rgba(232,70,124,.28)}
+  body.theme-light .modes .btn[aria-selected="true"] .rec-badge{background:rgba(255,255,255,.24);color:#fff;border-color:rgba(255,255,255,.36)}
+  body.theme-light .file-trigger{background:rgba(255,255,255,.78);border-color:rgba(25,50,82,.16);color:#24364E}
+  body.theme-light .file-trigger:hover{background:#fff;border-color:rgba(232,70,124,.45);color:#c92f64}
+  body.theme-light .cookie-sub-row{color:#4D627C}
+  body.theme-light .pair-code-chip{background:rgba(25,50,82,.08);color:#162336}
+  body.theme-light .inline-copy-btn{color:#d2386c}
+  body.theme-light .helper-alt-links a{color:#d2386c}
+  body.theme-light .helper-steps{background:rgba(25,50,82,.04);border-color:rgba(25,50,82,.12);color:#24364E}
+  body.theme-light .helper-steps code{background:rgba(25,50,82,.08);color:#162336}
+  body.theme-light .ext-url-copy{background:rgba(232,70,124,.08);border-color:rgba(232,70,124,.28);color:#c92f64}
+  body.theme-light .ext-url-copy:hover{background:rgba(232,70,124,.16)}
+  body.theme-light .helper-mobile-note{background:rgba(217,130,16,.10);border-color:rgba(217,130,16,.28);color:#8f5008}
   body.theme-light .hint{color:#4D627C}
   body.theme-light .hint b{color:#162336}
   body.theme-light .status.info{
@@ -234,10 +280,11 @@
     <p class="hint">本链接仅绑定 <b>{{REGION}}</b>。查不到该服角色时会提示失败，不会自动换区。选错请回聊天发送 {{COMMAND_PREFIX}}登录，重新选择区服。</p>
     <div class="modes" role="tablist" aria-label="登录方式">
       <button class="btn ghost" id="mode-password" type="button" role="tab" aria-selected="true">账号密码</button>
-      <button class="btn ghost" id="mode-cookie" type="button" role="tab" aria-selected="false">导入Cookie</button>
-      <button class="btn ghost" id="mode-email" type="button" role="tab" aria-selected="false" aria-describedby="email-unavailable" {{EMAIL_TAB_DISABLED}}>邮箱验证码</button>
+      <button class="btn ghost" id="mode-cookie" type="button" role="tab" aria-selected="false">导入Cookie <span class="rec-badge">推荐</span></button>
+      <button class="btn ghost" id="mode-email" type="button" role="tab" aria-selected="false" aria-describedby="email-unavailable" {{EMAIL_TAB_DISABLED}} {{EMAIL_TAB_HIDDEN}}>邮箱验证码</button>
     </div>
     <p class="hint" id="email-unavailable" {{EMAIL_NOTICE_HIDDEN}}>{{EMAIL_LOGIN_NOTICE}}</p>
+    <p class="hint" id="cookie-recommend-hint" style="margin-top:10px"><b>最推荐登录方式：导入Cookie</b>，可与您本地浏览器共享登录状态，一定程度上能让登录状态维持得更持久。</p>
     <label for="account" id="account-label">Blablalink 邮箱</label>
     <input id="account" type="email" autocomplete="username" placeholder="you@example.com" required>
     <div id="password-fields">
@@ -248,18 +295,31 @@
       <button class="btn ghost" id="send-code" type="button">发送邮箱验证码</button>
       <label for="email-code">邮箱验证码</label>
       <input id="email-code" type="text" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{5}" maxlength="5" placeholder="5位邮箱验证码" disabled>
-      <p class="hint">点击发送后才会请求邮件，可能需先完成滑块。官方会自动注册未注册邮箱，请确认使用已有游戏账号邮箱。验证码最多等待4分钟，过期后需手动重新发送。</p>
+      <p class="hint"><b>【实验性】</b>邮箱验证码登录可能会出现无法加载验证码的问题；如遇异常建议使用<b>导入Cookie</b>或<b>账号密码</b>。<br>点击发送后才会请求邮件，可能需先完成滑块。官方会自动注册未注册邮箱，请确认使用已有游戏账号邮箱。验证码最多等待4分钟，过期后需手动重新发送。</p>
     </div>
     <div id="cookie-fields" hidden>
-      <label for="cookie-input">粘贴Cookie</label>
+      <div class="cookie-quick-row">
+        <a class="btn ghost quick-btn" id="open-blabla-btn" href="https://www.blablalink.com/" target="_blank" rel="noopener noreferrer">前往 Blablalink ↗</a>
+        <button class="btn ghost quick-btn" id="open-helper-btn" type="button">安装BlablaBot浏览器助手 <span class="rec-badge">推荐</span></button>
+      </div>
+      <div class="cookie-label-row">
+        <label for="cookie-input">粘贴Cookie</label>
+        <button class="file-trigger" id="cookie-file-trigger" type="button">选择 .txt 文件</button>
+        <input id="cookie-file" type="file" accept=".txt,text/plain" hidden disabled>
+      </div>
       <div class="cookie-editor">
-        <textarea id="cookie-input" aria-label="Cookie输入" placeholder="粘贴Cookie请求头或cookies.txt全文，可包含其他站点，系统会提取Blablalink内容。" maxlength="262144" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></textarea>
+        <textarea id="cookie-input" aria-label="Cookie输入" placeholder="粘贴Cookie请求头或cookies.txt全文，或使用浏览器助手一键自动提交。" maxlength="262144" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></textarea>
         <pre id="cookie-mask" class="cookie-mask" aria-hidden="true"></pre>
         <button id="cookie-visibility" class="cookie-visibility" type="button" aria-label="显示Cookie" aria-pressed="false" title="显示Cookie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="cookie-eye-slash" d="m3 3 18 18"/></svg></button>
       </div>
-      <label for="cookie-file">或选择导出的cookies.txt文件</label>
-      <input id="cookie-file" type="file" accept=".txt,text/plain" disabled>
-      <p class="hint">先在官网登录，再导出或复制Cookie即可。仅用于本次所选区服；导入后会核验账号和角色，不需要重新输入密码。</p>
+      <div class="cookie-sub-row">
+        <span id="cookie-helper-tip">装好助手后可自动识别本页</span>
+        <span class="pair-inline" id="pair-inline" hidden>
+          <span>匹配码</span>
+          <code class="pair-code-chip" id="pair-code-chip">{{PAIR_CODE}}</code>
+          <button class="inline-copy-btn" id="copy-pair-code" type="button">复制</button>
+        </span>
+      </div>
     </div>
     <button class="btn" id="submit" type="submit" disabled>验证并绑定</button>
     <button class="btn ghost" id="cancel-login" type="button" hidden>取消本次登录 / 修改邮箱</button>
@@ -275,11 +335,18 @@
       <div id="piece-ghost"></div>
       <div id="hole-guide"></div>
       <div id="align-line"></div>
+      <div id="click-pins"></div>
     </div>
     <div class="cap-tip" id="cap-tip">按住图里的拼图块左右拖动；下方的滑条可以微调。</div>
+    <div class="click-actions" id="click-actions" hidden>
+      <button class="btn ghost" id="click-undo" type="button">撤销上一点</button>
+      <button class="btn ghost" id="click-clear" type="button">清空重选</button>
+    </div>
     <div class="slider-wrap">
-      <input id="dx" type="range" min="0" max="300" value="0" step="1">
-      <div class="range-meta"><span>向左</span><span id="dx-label">0 px</span><span>向右</span></div>
+      <div id="slider-controls">
+        <input id="dx" type="range" min="0" max="300" value="0" step="1">
+        <div class="range-meta"><span>向左</span><span id="dx-label">0 px</span><span>向右</span></div>
+      </div>
       <button class="btn ghost" id="captcha-submit" type="button">提交验证</button>
       <button class="btn ghost" id="captcha-refresh" type="button">刷新验证码</button>
     </div>
@@ -300,6 +367,31 @@
   <div class="foot">AliceUID · 仅用于查询你自己的账号数据</div>
 </div>
 
+<dialog id="helper-dialog" class="helper-dialog" aria-labelledby="helper-dialog-title">
+  <h2 id="helper-dialog-title">BlablaBot 浏览器 Cookie 助手</h2>
+  <p class="helper-sub">适配电脑版 Chrome / Edge · 仅读取 Blablalink 8 项白名单字段，绝不静默上传</p>
+  <div class="helper-mobile-note" id="helper-mobile-note" hidden>
+    检测到您当前可能处于移动设备：手机浏览器不支持安装桌面扩展，建议直接使用「账号密码」登录，或在电脑端 Chrome / Edge 中安装使用。
+  </div>
+  <a class="btn helper-primary" id="helper-primary-link" href="{{HELPER_PRIMARY_URL}}" target="_blank" rel="noopener noreferrer">下载浏览器助手</a>
+  <div class="helper-alt-links" id="helper-alt-links">
+    <a id="helper-local-link" href="{{HELPER_LOCAL_URL}}" download="aliceuid-cookie-helper.zip">本机穿透直下</a>
+    <a id="helper-cdn-link" href="{{HELPER_CDN_URL}}" target="_blank" rel="noopener noreferrer">CDN 加速（{{HELPER_CDN_NODE}}）</a>
+    <a id="helper-raw-link" href="{{HELPER_RAW_URL}}" target="_blank" rel="noopener noreferrer">GitHub 原链</a>
+  </div>
+  <ol class="helper-steps">
+    <li>下载上方压缩包并解压 <code>aliceuid-cookie-helper.zip</code> 到一个<b>固定文件夹</b>（安装后请勿删除该文件夹）。</li>
+    <li>新建标签页，在地址栏输入并打开扩展管理页：<br>Edge：<code>edge://extensions</code> <button class="ext-url-copy" type="button" data-copy-text="edge://extensions">复制</button>　Chrome：<code>chrome://extensions</code> <button class="ext-url-copy" type="button" data-copy-text="chrome://extensions">复制</button></li>
+    <li>打开右上角（或左侧）的 <b>开发人员模式 / 开发者模式</b> 开关，点击 <b>加载已解压的扩展程序</b>（Edge 为「加载解压缩的扩展」），选择刚才解压出的文件夹。</li>
+    <li>点右上角扩展图标（建议固定）确认已安装，前往 <b>Blablalink</b> 登录账号后，再点图标即可自动识别本页，点击<b>「确认提取 Cookie 并绑定」</b>一步完成。</li>
+  </ol>
+  <div class="helper-pair-box" id="helper-pair-box" hidden>
+    <span>本页短匹配码：<strong id="helper-pair-code">{{PAIR_CODE}}</strong></span>
+    <button class="inline-copy-btn" id="helper-copy-code" type="button">复制匹配码</button>
+  </div>
+  <button class="btn ghost" id="helper-close" type="button" style="margin-top:14px;height:40px">关闭</button>
+</dialog>
+
 <dialog id="success-dialog" aria-labelledby="dialog-title">
   <h2 id="dialog-title">绑定成功</h2>
   <p id="dialog-meta"></p>
@@ -310,12 +402,17 @@
 </dialog>
 <script>
 const TOKEN = "{{TOKEN}}";
+const PAIR_CODE = "{{PAIR_CODE}}";
 const LOGIN_MODE = "{{MODE}}";
 const EMAIL_LOGIN_AVAILABLE = {{EMAIL_LOGIN_AVAILABLE}};
+const HELPER_PRIMARY_MODE = "{{HELPER_PRIMARY_MODE}}";
+const HELPER_PRIMARY_URL = "{{HELPER_PRIMARY_URL}}";
+const HELPER_CDN_NODE = "{{HELPER_CDN_NODE}}";
+const HELPER_LOCAL_AVAILABLE = {{HELPER_LOCAL_AVAILABLE}};
 const $ = (id) => document.getElementById(id);
 const statusBox = $("status");
 let successShown = false;
-let authMode = "password", generation = 0, viewEpoch = 0, activeStatus = "created", resendUntil = 0, changingMode = false, starting = false;
+let authMode = "password", generation = 0, viewEpoch = 0, activeStatus = "created", resendUntil = 0, changingMode = false, starting = false, extSubmitted = false;
 function setModeButtonsDisabled(busy) {
   $("mode-password").disabled = busy || LOGIN_MODE === "cookie";
   $("mode-cookie").disabled = busy;
@@ -325,13 +422,13 @@ function showMode(mode) {
   if (mode === "email" && !EMAIL_LOGIN_AVAILABLE) mode = "password";
   if (LOGIN_MODE === "cookie") mode = "cookie";
   authMode = mode;
-  document.querySelector('.card').classList.toggle('cookie-mode', mode === 'cookie');
   $("account-label").hidden = $("account").hidden = mode === 'cookie';
   $("account").disabled = mode === 'cookie';
   $("account").required = mode !== 'cookie';
   $("cookie-fields").hidden = mode !== 'cookie';
-  $("cookie-input").disabled = $("cookie-file").disabled = mode !== 'cookie';
+  $("cookie-input").disabled = $("cookie-file").disabled = $("cookie-file-trigger").disabled = mode !== 'cookie';
   $("cookie-input").required = mode === 'cookie';
+  $("cookie-recommend-hint").hidden = mode === 'cookie';
   $("mode-cookie").setAttribute("aria-selected", String(mode === 'cookie'));
   $("password-fields").hidden = mode !== "password";
   $("email-fields").hidden = mode !== "email";
@@ -373,6 +470,9 @@ function maskCookie() {
 setCookieVisibility(false);
 $("cookie-input").addEventListener('input', maskCookie);
 $("cookie-input").addEventListener('scroll', scrollCookieMask);
+$("cookie-file-trigger").addEventListener('click', () => {
+  if (!$("cookie-file").disabled) $("cookie-file").click();
+});
 $("cookie-file").addEventListener('change', async () => {
   const file = $("cookie-file").files[0], epoch = viewEpoch, readEpoch = ++cookieFileEpoch;
   setCookieVisibility(false);
@@ -402,6 +502,7 @@ setInterval(updateCooldown, 1000);
 async function switchMode(mode) {
   if (mode === "email" && !EMAIL_LOGIN_AVAILABLE) return;
   if ((LOGIN_MODE === "cookie" && mode !== "cookie") || successShown || changingMode || starting) return;
+  const hadActive = ["sending_code", "awaiting_code", "logging_in", "captcha"].includes(activeStatus);
   changingMode = true;
   $("submit").disabled = $("cancel-login").disabled = true;
   updateCooldown();
@@ -414,9 +515,14 @@ async function switchMode(mode) {
     const r = await post("/nikke/api/mode", {token:TOKEN, mode, generation});
     if (epoch !== viewEpoch) return;
     if (!r.ok) { setStatus(r.msg || "切换失败，请刷新状态", "err"); return; }
-    generation = r.generation; activeStatus = "created";
+    generation = r.generation; activeStatus = "created"; extSubmitted = false;
     showMode(r.mode); $("cancel-login").hidden = true;
-    setStatus("已取消上一操作。" + (r.mode === "email" ? "请输入邮箱并点击发送验证码。" : r.mode === "cookie" ? "请粘贴或选择Cookie文件。" : "请输入账号密码。"), "info");
+    if (hadActive) {
+      setStatus("已取消上一操作。" + (r.mode === "email" ? "请输入邮箱并点击发送验证码。" : r.mode === "cookie" ? "请粘贴、选择Cookie文件或使用浏览器助手。" : "请输入账号密码。"), "info");
+    } else {
+      statusBox.className = "status";
+      statusBox.textContent = "";
+    }
   } catch (_) { setStatus("切换失败，请检查连接后重试。", "err"); }
   finally { changingMode = false; $("cancel-login").disabled = false; setModeButtonsDisabled(false); updateCooldown(); poll(); }
 }
@@ -426,8 +532,8 @@ $("mode-cookie").addEventListener("click", () => switchMode("cookie"));
 $("cancel-login").addEventListener("click", () => switchMode(authMode));
 window.addEventListener("pagehide", () => {
   clearSecrets();
-  if (["sending_code", "awaiting_code", "logging_in", "captcha"].includes(activeStatus)) {
-    navigator.sendBeacon("/nikke/api/mode", new Blob([JSON.stringify({token:TOKEN, mode:"cancel", generation})], {type:"application/json"}));
+  if (!extSubmitted && ["sending_code", "awaiting_code", "logging_in", "captcha"].includes(activeStatus)) {
+    navigator.sendBeacon("/nikke/api/mode", new Blob([JSON.stringify({token:TOKEN, mode:"cancel", generation, beacon:true})], {type:"application/json"}));
   }
 });
 $("send-code").addEventListener("click", async () => {
@@ -450,6 +556,69 @@ $("send-code").addEventListener("click", async () => {
   finally { starting = false; setModeButtonsDisabled(false); if (epoch === viewEpoch) { updateCooldown(); poll(); } }
 });
 $("stay").addEventListener("click", () => $("success-dialog").close());
+(function setupHelperUi() {
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || "");
+  if (isMobile) {
+    $("cookie-helper-tip").textContent = "手机端不支持桌面扩展，可直接粘贴或切回账号密码。";
+    $("helper-mobile-note").hidden = false;
+  }
+  if (PAIR_CODE) {
+    $("pair-inline").hidden = false;
+    $("helper-pair-box").hidden = false;
+  }
+  const primary = $("helper-primary-link");
+  if (HELPER_PRIMARY_MODE === "store") {
+    primary.textContent = "前往扩展商店一键安装 ↗";
+    primary.removeAttribute("download");
+  } else if (HELPER_PRIMARY_MODE === "cdn") {
+    primary.textContent = `下载浏览器助手（CDN · ${HELPER_CDN_NODE}）`;
+    primary.removeAttribute("download");
+  } else {
+    primary.textContent = "下载浏览器助手（约 58 KB · 本机直下）";
+    primary.setAttribute("download", "aliceuid-cookie-helper.zip");
+    primary.removeAttribute("target");
+  }
+  if (!HELPER_LOCAL_AVAILABLE) {
+    $("helper-local-link").hidden = true;
+    if (HELPER_PRIMARY_MODE === "local") {
+      primary.href = $("helper-cdn-link").href;
+      primary.textContent = `下载浏览器助手（CDN · ${HELPER_CDN_NODE}）`;
+      primary.setAttribute("target", "_blank");
+      primary.removeAttribute("download");
+    }
+  }
+  $("open-helper-btn").addEventListener("click", () => {
+    const dlg = $("helper-dialog");
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else window.open(HELPER_PRIMARY_URL, "_blank", "noopener,noreferrer");
+  });
+  $("helper-close").addEventListener("click", () => $("helper-dialog").close());
+  async function copyCode(btn) {
+    if (!PAIR_CODE) return;
+    try {
+      await navigator.clipboard.writeText(PAIR_CODE);
+      const old = btn.textContent;
+      btn.textContent = "已复制";
+      setTimeout(() => { btn.textContent = old; }, 1600);
+    } catch (_) {
+      setStatus(`请手动复制短匹配码：${PAIR_CODE}`, "info");
+    }
+  }
+  $("copy-pair-code").addEventListener("click", () => copyCode($("copy-pair-code")));
+  $("helper-copy-code").addEventListener("click", () => copyCode($("helper-copy-code")));
+  document.querySelectorAll("[data-copy-text]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const val = btn.getAttribute("data-copy-text") || "";
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        const old = btn.textContent;
+        btn.textContent = "已复制";
+        setTimeout(() => { btn.textContent = old; }, 1600);
+      } catch (_) {}
+    });
+  });
+})();
 
 function setStatus(text, kind) {
   statusBox.className = "status show " + (kind || "info");
@@ -501,7 +670,23 @@ $("form").addEventListener("submit", async (e) => {
   finally { clearSecrets(); body.password = body.code = body.cookie = ""; starting = false; setModeButtonsDisabled(false); if (epoch === viewEpoch) poll(); }
 });
 
-let capData = null, capScale = 1, capDragging = false, capStartX = 0, capStartLeft = 0;
+let capData = null, capScale = 1, capDragging = false, capStartX = 0, capStartLeft = 0, capPoints = [];
+
+function renderClickPins() {
+  const host = $("click-pins");
+  host.innerHTML = "";
+  capPoints.forEach((pt, idx) => {
+    const pin = document.createElement("div");
+    pin.className = "cap-pin";
+    pin.style.left = (pt.x * capScale) + "px";
+    pin.style.top = (pt.y * capScale) + "px";
+    pin.textContent = String(idx + 1);
+    host.appendChild(pin);
+  });
+  if (capData && capData.captcha_kind === "click") {
+    $("captcha-submit").disabled = capPoints.length === 0;
+  }
+}
 
 function setGhostByDx(dx) {
   const max = Number($("dx").max || 300);
@@ -526,6 +711,12 @@ function setGhostByDx(dx) {
 function setupCaptcha(data) {
   capData = data;
   capDragging = false;
+  capPoints = [];
+  $("click-pins").innerHTML = "";
+  const isClick = data.captcha_kind === "click";
+  $("cap-stage").classList.toggle("click-mode", isClick);
+  $("slider-controls").hidden = isClick;
+  $("click-actions").hidden = !isClick;
   ["piece-cover", "piece-ghost", "hole-guide", "align-line"].forEach(id => $(id).style.display = "none");
   $("dx").max = 300;
   $("dx").value = 0;
@@ -537,14 +728,20 @@ function setupCaptcha(data) {
   const img = $("captcha-img");
   img.onload = () => {
     if (capData !== data) return;
-    $("captcha-submit").disabled = false;
-    $("dx").disabled = false;
+    $("dx").disabled = isClick;
     const w = (data.captcha_size && data.captcha_size.width) || img.naturalWidth || 360;
     const h = (data.captcha_size && data.captcha_size.height) || img.naturalHeight || 360;
     const stage = $("cap-stage");
     const sw = stage.clientWidth || 340;
     capScale = sw / w;
     stage.style.height = Math.round(h * capScale) + "px";
+    if (isClick) {
+      $("captcha-title").textContent = "按图上提示依次点击目标";
+      $("cap-tip").textContent = "请在图片上直接点击对应目标（如需点击确认按钮请一并点选），然后提交验证。";
+      renderClickPins();
+      return;
+    }
+    $("captcha-submit").disabled = false;
     const p = data.captcha_piece, hole = data.captcha_hole;
     if (data.captcha_slider) {
       const slider = data.captcha_slider;
@@ -586,9 +783,14 @@ function setupCaptcha(data) {
   img.src = "data:image/png;base64," + data.captcha;
 }
 
+let lastStageW = 0;
 new ResizeObserver(() => {
   const img = $("captcha-img");
-  if (capData && img.complete && img.naturalWidth && img.onload) img.onload();
+  const sw = $("cap-stage").clientWidth || 0;
+  if (capData && sw && sw !== lastStageW && img.complete && img.naturalWidth && img.onload) {
+    lastStageW = sw;
+    img.onload();
+  }
 }).observe($("cap-stage"));
 
 $("captcha-refresh").addEventListener("click", async () => {
@@ -636,6 +838,27 @@ function endCapDrag() { capDragging = false; }
 $("piece-ghost").addEventListener("pointerup", endCapDrag);
 $("piece-ghost").addEventListener("pointercancel", endCapDrag);
 
+$("cap-stage").addEventListener("click", (e) => {
+  if (!capData || capData.captcha_kind !== "click" || capPoints.length >= 12) return;
+  const rect = $("cap-stage").getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const w = (capData.captcha_size && capData.captcha_size.width) || $("captcha-img").naturalWidth || 360;
+  const h = (capData.captcha_size && capData.captcha_size.height) || $("captcha-img").naturalHeight || 360;
+  const x = Math.max(0, Math.min(w, (e.clientX - rect.left) / capScale));
+  const y = Math.max(0, Math.min(h, (e.clientY - rect.top) / capScale));
+  capPoints.push({x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
+  renderClickPins();
+});
+$("click-undo").addEventListener("click", () => {
+  if (!capPoints.length) return;
+  capPoints.pop();
+  renderClickPins();
+});
+$("click-clear").addEventListener("click", () => {
+  capPoints = [];
+  renderClickPins();
+});
+
 $("captcha-submit").addEventListener("click", async () => {
   if (!capData || $("captcha-submit").disabled) return;
   const epoch = viewEpoch;
@@ -643,7 +866,10 @@ $("captcha-submit").addEventListener("click", async () => {
   $("captcha-refresh").disabled = true;
   let r;
   try {
-    r = await post("/nikke/api/captcha", {token: TOKEN, dx: Number($("dx").value), challenge_id: capData && capData.challenge_id, generation});
+    const body = capData.captcha_kind === "click"
+      ? {token: TOKEN, points: capPoints, challenge_id: capData.challenge_id, generation}
+      : {token: TOKEN, dx: Number($("dx").value), challenge_id: capData && capData.challenge_id, generation};
+    r = await post("/nikke/api/captcha", body);
   } catch (e) {
     if (epoch !== viewEpoch) return;
     $("captcha-submit").disabled = false;
@@ -683,6 +909,7 @@ async function poll() {
   if (epoch !== viewEpoch || (r.generation !== undefined && r.generation < generation)) return;
   if (r.generation !== undefined) generation = r.generation;
   activeStatus = r.status;
+  extSubmitted = !!r.ext_submitted;
   if (r.mode && r.mode !== authMode) showMode(r.mode);
   resendUntil = Date.now() + (r.retry_after || 0) * 1000;
   updateCooldown();
@@ -709,7 +936,12 @@ async function poll() {
   if (r.status === "captcha" && r.captcha) {
     $("captcha").classList.add("show");
     if (!capData || capData.challenge_id !== r.challenge_id) setupCaptcha(r);
-    setStatus("需要验证码：拖动图里的拼图块对齐原图缺口，再提交验证。", "info");
+    setStatus(
+      r.captcha_kind === "click"
+        ? "需要验证码：请按图上提示依次点击目标位置，再提交验证。"
+        : "需要验证码：拖动图里的拼图块对齐原图缺口，再提交验证。",
+      "info",
+    );
     timer = setTimeout(poll, 2500);
     return;
   }
@@ -739,7 +971,14 @@ async function poll() {
     $("submit").disabled = true;
     $("captcha").classList.remove("show");
     capData = null;
-    setStatus(r.browser_preparing ? "正在准备浏览器组件，首次运行可能需要一些时间。请保持页面打开。" : "正在登录 blablalink…请保持页面打开。", "info");
+    setStatus(
+      r.ext_submitted
+        ? "浏览器助手正在核验 Cookie 与角色信息…请稍候。"
+        : r.browser_preparing
+          ? "正在准备浏览器组件，首次运行可能需要一些时间。请保持页面打开。"
+          : "正在登录 blablalink…请保持页面打开。",
+      "info",
+    );
   }
   timer = setTimeout(poll, 2000);
 }
