@@ -9,7 +9,7 @@
 本版本汇总 `1.4.01`～`1.4.22` 共 22 个迭代周期的重大更新并完成全仓文档、版本号与体验收口：
 
 ### 1. 内置 MV3 浏览器 Cookie 助手与全新登录体验
-- **内置配套浏览器扩展（`v1.0.1`，兼容 Chrome / Edge 商店规范）**：位于 `assets/cookie_helper/` 与 `assets/aliceuid-cookie-helper.zip`（约 58 KB，复用 `ICON.png` 4 尺寸图标、含 `PRIVACY.md`），仅声明 `https://*.blablalink.com/*` 权限，本地严格过滤 8 项白名单字段并输出标准 Netscape 7 列格式（含 `expirationDate`），绝不静默上传。
+- **内置配套浏览器扩展（`v1.0.1`，兼容 Chrome / Edge 商店规范）**：位于 `assets/cookie_helper/` 与 `assets/blabot-cookie-helper.zip`（约 58 KB，复用 `ICON.png` 4 尺寸图标、含 `PRIVACY.md`），仅声明 `https://*.blablalink.com/*` 权限，本地严格过滤 8 项白名单字段并输出标准 Netscape 7 列格式（含 `expirationDate`），绝不静默上传。
 - **零权限弹窗首开一步绑定 & 严格扩展 CORS**：后端 `login_transport_policy` 仅对 `/nikke/api/ext/session`、`/nikke/api/ext/cookie`、`/nikke/api/status` 响应 `OPTIONS` 预检并严格校验 `Origin` 匹配 `^chrome-extension://[a-p]{32}$`；打开弹窗即自动核对会话并支持 **自动识别已开登录页 / 粘贴专属链接 / 记住 Bot 后输入 8 位短匹配码（如 `K7M9-P4X2`）** 三合一绑定，重开自动接续 `logging_in` 轮询。
 - **双通道下载与登录页重构**：支持 `GET /nikke/cookie-helper/download` 本机穿透直下与 `pic_sync.py` GitHub CDN 镜像加速（可配商店直达链接 `AliceUID_CookieHelperStoreUrl`）；登录页统一 `400px` 卡片、压缩 `.cookie-editor` 至 `96px` 消除跳变、新增直达 Blablalink 按钮、`安装BlablaBot浏览器助手 推荐` 按钮及 4 步图文弹窗（含 `edge://extensions` / `chrome://extensions` 一键复制）。
 - **三方式引导与邮箱开关**：群聊登录指引优化为「方式一：BlablaBot 浏览器助手（推荐） / 方式二：网页账号密码 / 方式三：`Get cookies.txt Clean` 通用兜底」；新增 `AliceUID_EnableEmailLogin`（默认 `False`）控制邮箱入口显隐。

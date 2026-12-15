@@ -60,7 +60,7 @@
 | `BlablaBot/nikke_proxy/` | 登录浏览器代理适配（预留代理池接口，当前无每用户独立 IP） |
 | `BlablaBot/nikke_ai/` | 可选 GsCore AI 只读工具注册（帮助、本人资料、角色练度、别名查询四入口） |
 | `BlablaBot/templates/` | Jinja2 模板与 Bento v2/v3 CSS（共享 `alice_v2_tokens.css`） |
-| `assets/` / `card_bg/` / `formts/` | 图标、`cookie_helper/`（MV3 浏览器助手源码与 `aliceuid-cookie-helper.zip`）、`doc_backup/` 与外置图库/字体映射 |
+| `assets/` / `card_bg/` / `formts/` | 图标、`cookie_helper/`（MV3 浏览器助手源码与 `blabot-cookie-helper.zip`）、`doc_backup/` 与外置图库/字体映射 |
 | `integrations/` | 可选实验性 NapCat 原生转发配套（非默认安装前提） |
 
 ---
@@ -114,7 +114,7 @@
 - **基础图标与徽章**：`base_icons.py` 登记 23 项基础图标 + 4 徽章基底（`star_active`/`star_inactive`/`core`/`power`）；URL 白名单仅限 6 武器 + 4 徽章确切地址；单图限 10MiB / 24M 像素，支持 ETag/304 与 403/429 持久冷却。
 
 ### 3.3 登录 Web、浏览器 Cookie 助手与权限边界
-- **登录与扩展路由（`nikke_login/routes.py`）**：`GET /nikke/assets/{filename}`（防路径穿越）、`GET /nikke/cookie-helper/download`（读 `PLUGIN_ROOT / "assets" / "aliceuid-cookie-helper.zip"`）、`GET /nikke/i/{token}`、`POST /nikke/api/{login,mode,email/send,email/verify,status,captcha,captcha/refresh,cookie,ext/session,ext/cookie}`。响应附 `no-store`/`no-referrer`，422 返回通用提示不回显输入。
+- **登录与扩展路由（`nikke_login/routes.py`）**：`GET /nikke/assets/{filename}`（防路径穿越）、`GET /nikke/cookie-helper/download`（读 `PLUGIN_ROOT / "assets" / "blabot-cookie-helper.zip"`）、`GET /nikke/i/{token}`、`POST /nikke/api/{login,mode,email/send,email/verify,status,captcha,captcha/refresh,cookie,ext/session,ext/cookie}`。响应附 `no-store`/`no-referrer`，422 返回通用提示不回显输入。
 - **严格扩展 CORS 与免授权弹窗**：`login_transport_policy` 仅对 `/nikke/api/ext/session`、`/nikke/api/ext/cookie`、`/nikke/api/status` 响应 `OPTIONS` 预检并回显 `Access-Control-Allow-Origin`；**严格校验 `Origin` 匹配 `^chrome-extension://[a-p]{32}$`**（绝不对普通网页或非扩展接口放行，不返回 `*`，不开启 `Allow-Credentials`）。配套 MV3 扩展（`assets/cookie_helper/` `v1.0.1`）仅声明 `https://*.blablalink.com/*` 权限，零通配符宿主权限，首开弹窗即自动核对会话并支持重开接续 `logging_in` 轮询。
 - **会话与安全**：`SessionStore` 纯内存保存（TTL `600s`、登录流程上限 `360s`、结果保留 `300s`），全程校验 `generation` 与 `challenge_id`，并分配 **8 位去歧义短匹配码**（`XXXX-XXXX`，`_ext_miss_limiter` 单 IP 每 60s 限 15 次无效查询）与 `ext_submitted` 标记（防止网页 `pagehide` 信标误杀扩展在途校验）。邮箱验证码开关由 `AliceUID_EnableEmailLogin` 控制，默认 **`False`**（保留 503 熔断闸门与 60s 双桶冷却）；`LoginRequireHTTPS=True` 时严格校验 ASGI `https` scheme，不盲信 `X-Forwarded-Proto`。
 - **Cookie 导入与三方式引导**：`nikke_api/cookie_import.py` 解析请求头与 Netscape 7 列（≤256KiB），仅保留 `api.blablalink.com` 有效 `game_*` 8 项白名单字段；扩展端直接序列化为 Netscape 7 列格式并保留 `expirationDate`；登录页默认「账号密码」，「导入Cookie」与「安装BlablaBot浏览器助手」带柔和 `推荐` 角标、`.cookie-editor` 压至 `96px` 消除跳变，群聊指引按「方式一：内置助手（推荐）/ 方式二：账号密码 / 方式三：`Get cookies.txt Clean` 兜底」发送且独立发送短匹配码节点。

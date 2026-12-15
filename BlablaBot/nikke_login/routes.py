@@ -195,9 +195,9 @@ class ExtCookiePayload(BaseModel):
     cookie: str = Field(repr=False)
 
 
-COOKIE_HELPER_FILENAME = "aliceuid-cookie-helper.zip"
+COOKIE_HELPER_FILENAME = "blabot-cookie-helper.zip"
 COOKIE_HELPER_RAW_URL = (
-    "https://raw.githubusercontent.com/dddada123/BlablaBot/main/assets/aliceuid-cookie-helper.zip"
+    "https://raw.githubusercontent.com/dddada123/BlablaBot/main/assets/blabot-cookie-helper.zip"
 )
 COOKIE_HELPER_MIN_VERSION = "1.0.0"
 

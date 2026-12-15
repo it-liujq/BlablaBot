@@ -39,7 +39,7 @@
 
 > **当前版本：1.5.0（里程碑正式版）**
 >
-> - **内置 MV3 浏览器 Cookie 助手与 8 位短匹配码登录**：随仓提供兼容 Chrome / Edge 商店规范的 `BlablaBot Cookie 助手`（`assets/aliceuid-cookie-helper.zip`，支持本机穿透直下、GitHub CDN 加速与可选商店链接），仅声明 Blablalink 白名单 8 字段并采用严格扩展 CORS，首次打开弹窗即自动核对会话、一步确认完成绑定；群聊同时提供独立 8 位短匹配码、网页账密与 `Get cookies.txt Clean` 兜底三方式引导，新增后台开关 `AliceUID_EnableEmailLogin`（默认关闭）。
+> - **内置 MV3 浏览器 Cookie 助手与 8 位短匹配码登录**：随仓提供兼容 Chrome / Edge 商店规范的 `BlablaBot Cookie 助手`（`assets/blabot-cookie-helper.zip`，支持本机穿透直下、GitHub CDN 加速与可选商店链接），仅声明 Blablalink 白名单 8 字段并采用严格扩展 CORS，首次打开弹窗即自动核对会话、一步确认完成绑定；群聊同时提供独立 8 位短匹配码、网页账密与 `Get cookies.txt Clean` 兜底三方式引导，新增后台开关 `AliceUID_EnableEmailLogin`（默认关闭）。
 > - **NIKKE 官方公告查询与自动推送**：无需登录即可通过 `nk公告` / `nk刷新公告` 查询最新官网公告，支持群管 `nk订阅公告` 每 20 分钟自动巡检推送（冷启动建库不刷屏，不 `@` 人）；支持 `YouTube` 封面图提取与独立媒体代理出口，技能展示与壁纸/头像/四格漫画公告自动双发高清原图与长图。
 > - **Liquid Glass 视觉体系、人脸居中与 SP 立绘差分**：全面升级横/纵版角色卡（支持亮色图标深灰反色与 `AliceUID_WideArtScaleOffset` 微调）、Bento v3 名片与 `nk自检` 诊断卡片；支持背景/卡片模糊与透明度分级（0~100）、基于 YuNet 的 `nk资源查询` / `nk帮助` 底图人脸居中裁切，以及物理隔离的 **SP 特殊角色立绘差分**（原生 1:1 高清裁边与智能锚定）。
 > - **DILDORO 三项官网隐私联动与全链路双文风**：个人突袭推荐支持自动临时公开官网游戏卡片、妮姬资料与前哨资讯并在后台自动恢复；全链路回复支持 `爱丽丝风格`（默认）与 `默认说明文` 双文风及主题随机策略（`纯随机` / `交替` / `昼夜`）。

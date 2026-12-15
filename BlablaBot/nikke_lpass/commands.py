@@ -70,7 +70,7 @@ async def _reply(bot: Bot, ev: Event, text: str, *, title: str = "LPass", **_ign
 _LPASS_LOGIN_GUIDE = (
     "登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n"
     "【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n"
-    "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 AliceUID 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
+    "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 BlablaBot 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
     "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
     "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
     "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
@@ -176,7 +176,7 @@ async def lpass_rebind(bot: Bot, ev: Event):
         "同号更新后将自动尝试延续已开启的全量签到，每日预算不会重置。\n\n"
         "登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n"
         "【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n"
-        "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 AliceUID 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
+        "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 BlablaBot 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
         "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
         "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
         "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"

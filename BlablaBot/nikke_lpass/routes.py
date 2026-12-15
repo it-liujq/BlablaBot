@@ -68,12 +68,12 @@ PAGE = """<!DOCTYPE html>
 
   <section id="panel-ext">
     <ol>
-      <li>下载并解压 <b>aliceuid-cookie-helper.zip</b>，在 Chrome / Edge 的 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>）打开开发者模式，<b>加载已解压的扩展程序</b>。</li>
+      <li>下载并解压 <b>blabot-cookie-helper.zip</b>，在 Chrome / Edge 的 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>）打开开发者模式，<b>加载已解压的扩展程序</b>。</li>
       <li>打开 <a href="https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in" target="_blank" rel="noopener noreferrer" style="color:#b39bff">pass.levelinfinite.com 奖励中心</a> 并登录您的 LIP 账号。</li>
-      <li>点浏览器右上角 <b>AliceUID Cookie 助手</b> 图标：本页链接会被自动识别，点<b>「确认提取 Cookie 并绑定」</b>即可。</li>
+      <li>点浏览器右上角 <b>BlablaBot Cookie 助手</b> 图标：本页链接会被自动识别，点<b>「确认提取 Cookie 并绑定」</b>即可。</li>
     </ol>
     <div class="pair">本页短匹配码：<code id="pair-code">{{PAIR_CODE}}</code> <button type="button" id="copy-pair" style="float:right">复制</button></div>
-    <a class="btn" id="helper-download" href="/nikke/cookie-helper/download" download="aliceuid-cookie-helper.zip">下载 AliceUID 浏览器助手</a>
+    <a class="btn" id="helper-download" href="/nikke/cookie-helper/download" download="blabot-cookie-helper.zip">下载 BlablaBot 浏览器助手</a>
     <p class="hint">助手仅读取 pass.levelinfinite.com 的 lip_* 登录 Cookie，确认后才会上传；本页会自动等待绑定结果。</p>
   </section>
 
@@ -475,7 +475,7 @@ async def lpass_cookie_submit(session, cookie_text: str) -> JSONResponse:
 
 
 def lpass_ext_session_data(session) -> dict:
-    """供 AliceUID Cookie 助手 /nikke/api/ext/session 兼容返回。"""
+    """供 BlablaBot Cookie 助手 /nikke/api/ext/session 兼容返回。"""
     ttl_left = max(0, int(session.created_at + session.ttl - time.time()))
     return {
         "ok": True,
@@ -491,7 +491,7 @@ def lpass_ext_session_data(session) -> dict:
 
 
 async def lpass_ext_cookie_submit(session, cookie_text: str) -> JSONResponse:
-    """供 AliceUID Cookie 助手 /nikke/api/ext/cookie 兼容调用。"""
+    """供 BlablaBot Cookie 助手 /nikke/api/ext/cookie 兼容调用。"""
     if session.status == "success":
         return JSONResponse({"ok": False, "msg": "该链接已完成绑定"})
     if session.status == "logging_in":

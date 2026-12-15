@@ -228,7 +228,7 @@ python -m unittest discover -s tests
   - 1.4.19/1.4.20 个人突袭查论文案优化；1.4.21 新增 AliceUID 登录专用浏览器插件（MV3 Cookie 助手）；
   - 1.4.22 优化浏览器插件体验（8 位短匹配码、自动识别登录页、CORS 白名单接口）；
   - 1.5.0 文档维护、大版本更新与细节优化。
-  - 新增 `assets/cookie_helper/*` + `assets/aliceuid-cookie-helper.zip`；`nikke_browser/runtime.py` 统一 Playwright 启动/安装管理器；登录路由新增 `/nikke/api/ext/session`、`/nikke/api/ext/cookie` 与扩展 CORS。
+  - 新增 `assets/cookie_helper/*` + `assets/blabot-cookie-helper.zip`；`nikke_browser/runtime.py` 统一 Playwright 启动/安装管理器；登录路由新增 `/nikke/api/ext/session`、`/nikke/api/ext/cookie` 与扩展 CORS。
 - **LPass 适配浏览器插件**：
   - `nikke_login/routes.py` 的 `/nikke/api/ext/session`、`/nikke/api/ext/cookie`、`/nikke/api/status` 对 `session.mode == "lpass"` 转交 LPass：返回 LIPass 区服、短匹配码 `pair_code`、状态、TTL，接收 `lip_*` Cookie 走 `verify + LPassBind.save_bind`；
   - `nikke_lpass/routes.py` 重写绑定页为三入口：**浏览器助手（推荐）** / 粘贴 Cookie / 账号密码；显示 `{{PAIR_CODE}}` 与 `/nikke/cookie-helper/download` 下载；新增 `lpass_status_data`、`lpass_cookie_submit`、`lpass_ext_session_data`、`lpass_ext_cookie_submit`；
@@ -271,3 +271,8 @@ python -m unittest discover -s tests
 - **问题 2**：Cookie 助手在 LPass 页面也显示「已检测到 Blablalink 登录态」「前往 Blablalink 官网」。
 - **处理**：popup.js 新增 `serviceLabel()/serviceUrl()` 根据 `state.service` 动态显示 LIPASS 文案；`open-blabla` 按服务打开 pass.levelinfinite.com 奖励中心；popup.html 默认文案改通用（Blablalink / LEVEL INFINITE PASS）。重新打包 zip。
 - **验证**：compileall / ruff / 31 unittest 通过；node --check popup.js 通过。
+## 23. Cookie 助手改名 blabot-cookie-helper，并同时检测两种登录态（2026-12-15）
+
+- 改名：`assets/aliceuid-cookie-helper.zip` → `assets/blabot-cookie-helper.zip`，`COOKIE_HELPER_FILENAME` / `COOKIE_HELPER_RAW_URL` / 页面下载链接 / 文案全部同步（`BlablaBot 浏览器助手` / `BlablaBot Cookie 助手`）；zip 由 `assets/cookie_helper` 重新打包。
+- 扩展 popup：登录态检测区改为两行独立状态——`Blablalink 登录态` 与 `LEVEL INFINITE PASS 登录态` 同时检测、各自显示「已检测到 N 项白名单字段 / 未检测到」；新增快速链接按钮「前往 Blablalink 官网 ↗」「前往 LEVEL INFINITE PASS ↗」，`refreshCookieState` 同时调用 `readWhitelistedBlablaCookies()` 与 `readWhitelistedLpassCookies()`。
+- 验证：node --check popup.js、compileall、ruff、31 unittest 通过。

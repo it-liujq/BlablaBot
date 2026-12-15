@@ -199,30 +199,23 @@ async function readWhitelistedLpassCookies() {
 }
 
 async function refreshCookieState() {
-  const dot = $("cookie-dot");
-  const label = $("cookie-label");
-  dot.className = "dot";
-  label.textContent = `正在检测 ${serviceLabel()} 登录态…`;
-  try {
-    const res = state.service === "lpass" ? await readWhitelistedLpassCookies() : await readWhitelistedBlablaCookies();
-    state.cookieText = res.text;
-    state.cookieCount = res.count;
-    if (res.ready) {
-      dot.className = "dot ok";
-      label.textContent = `已检测到 ${serviceLabel()} 登录态（${res.count} 项白名单字段）`;
-      $("copy-cookie-btn").disabled = false;
-    } else {
-      dot.className = "dot warn";
-      label.textContent = `未检测到 ${serviceLabel()} 登录态，请先登录官网`;
-      $("copy-cookie-btn").disabled = true;
-    }
-  } catch (_) {
-    state.cookieText = "";
-    state.cookieCount = 0;
-    dot.className = "dot warn";
-    label.textContent = `读取 ${serviceLabel()} Cookie 失败，请确认扩展权限`;
-    $("copy-cookie-btn").disabled = true;
-  }
+  const bdot = $("cookie-dot-blabla"), ldot = $("cookie-dot-lpass");
+  const blabel = $("cookie-label-blabla"), llabel = $("cookie-label-lpass");
+  bdot.className = "dot"; ldot.className = "dot";
+  blabel.textContent = "正在检测 Blablalink 登录态…";
+  llabel.textContent = "正在检测 LEVEL INFINITE PASS 登录态…";
+  let br = { ready: false, count: 0, text: "" };
+  let lr = { ready: false, count: 0, text: "" };
+  try { br = await readWhitelistedBlablaCookies(); } catch (_) {}
+  try { lr = await readWhitelistedLpassCookies(); } catch (_) {}
+  if (br.ready) { bdot.className = "dot ok"; blabel.textContent = `已检测到 Blablalink 登录态（${br.count} 项白名单字段）`; }
+  else { bdot.className = "dot warn"; blabel.textContent = "未检测到 Blablalink 登录态，请先登录官网"; }
+  if (lr.ready) { ldot.className = "dot ok"; llabel.textContent = `已检测到 LEVEL INFINITE PASS 登录态（${lr.count} 项白名单字段）`; }
+  else { ldot.className = "dot warn"; llabel.textContent = "未检测到 LEVEL INFINITE PASS 登录态，请先登录官网"; }
+  const cur = state.service === "lpass" ? lr : br;
+  state.cookieText = cur.text;
+  state.cookieCount = cur.count;
+  $("copy-cookie-btn").disabled = !cur.ready;
   updateButtonState();
 }
 
@@ -606,7 +599,8 @@ async function copyFallbackCookies() {
 
 async function init() {
   $("ext-version").textContent = `v${currentExtVersion()}`;
-  $("open-blabla").addEventListener("click", () => chrome.tabs.create({ url: serviceUrl() }));
+  $("open-blabla").addEventListener("click", () => chrome.tabs.create({ url: BLABLA_URL }));
+  $("open-lpass").addEventListener("click", () => chrome.tabs.create({ url: LPASS_URL }));
   $("recheck-cookie").addEventListener("click", refreshCookieState);
   $("main-btn").addEventListener("click", handleMainButton);
   $("copy-cookie-btn").addEventListener("click", copyFallbackCookies);

@@ -3,7 +3,7 @@
 用于配合 [BlablaBot](https://github.com/dddada123/BlablaBot) 一键提取当前浏览器中的 Blablalink 登录态（仅限 8 个白名单字段）并完成 NIKKE 账号绑定。
 
 ## 离线安装方法（Chrome / Edge 通用）
-1. 将下载的 `aliceuid-cookie-helper.zip` 解压到一个固定文件夹（安装后请勿删除该文件夹）。
+1. 将下载的 `blabot-cookie-helper.zip` 解压到一个固定文件夹（安装后请勿删除该文件夹）。
 2. 在浏览器地址栏输入并打开：
    - **Edge**：`edge://extensions`
    - **Chrome**：`chrome://extensions`

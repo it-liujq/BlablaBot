@@ -375,12 +375,12 @@
   </div>
   <a class="btn helper-primary" id="helper-primary-link" href="{{HELPER_PRIMARY_URL}}" target="_blank" rel="noopener noreferrer">下载浏览器助手</a>
   <div class="helper-alt-links" id="helper-alt-links">
-    <a id="helper-local-link" href="{{HELPER_LOCAL_URL}}" download="aliceuid-cookie-helper.zip">本机穿透直下</a>
+    <a id="helper-local-link" href="{{HELPER_LOCAL_URL}}" download="blabot-cookie-helper.zip">本机穿透直下</a>
     <a id="helper-cdn-link" href="{{HELPER_CDN_URL}}" target="_blank" rel="noopener noreferrer">CDN 加速（{{HELPER_CDN_NODE}}）</a>
     <a id="helper-raw-link" href="{{HELPER_RAW_URL}}" target="_blank" rel="noopener noreferrer">GitHub 原链</a>
   </div>
   <ol class="helper-steps">
-    <li>下载上方压缩包并解压 <code>aliceuid-cookie-helper.zip</code> 到一个<b>固定文件夹</b>（安装后请勿删除该文件夹）。</li>
+    <li>下载上方压缩包并解压 <code>blabot-cookie-helper.zip</code> 到一个<b>固定文件夹</b>（安装后请勿删除该文件夹）。</li>
     <li>新建标签页，在地址栏输入并打开扩展管理页：<br>Edge：<code>edge://extensions</code> <button class="ext-url-copy" type="button" data-copy-text="edge://extensions">复制</button>　Chrome：<code>chrome://extensions</code> <button class="ext-url-copy" type="button" data-copy-text="chrome://extensions">复制</button></li>
     <li>打开右上角（或左侧）的 <b>开发人员模式 / 开发者模式</b> 开关，点击 <b>加载已解压的扩展程序</b>（Edge 为「加载解压缩的扩展」），选择刚才解压出的文件夹。</li>
     <li>点右上角扩展图标（建议固定）确认已安装，前往 <b>Blablalink</b> 登录账号后，再点图标即可自动识别本页，点击<b>「确认提取 Cookie 并绑定」</b>一步完成。</li>
@@ -575,7 +575,7 @@ $("stay").addEventListener("click", () => $("success-dialog").close());
     primary.removeAttribute("download");
   } else {
     primary.textContent = "下载浏览器助手（约 58 KB · 本机直下）";
-    primary.setAttribute("download", "aliceuid-cookie-helper.zip");
+    primary.setAttribute("download", "blabot-cookie-helper.zip");
     primary.removeAttribute("target");
   }
   if (!HELPER_LOCAL_AVAILABLE) {
