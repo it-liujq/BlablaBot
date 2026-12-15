@@ -1,6 +1,10 @@
 "use strict";
 
 const BLABLA_URL = "https://www.blablalink.com/";
+const LPASS_URL = "https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in";
+
+function serviceLabel() { return state.service === "lpass" ? "LIPASS" : "Blablalink"; }
+function serviceUrl() { return state.service === "lpass" ? LPASS_URL : BLABLA_URL; }
 const STORAGE_ORIGINS_KEY = "aliceuid_saved_origins";
 const MAX_SAVED_ORIGINS = 5;
 
@@ -198,25 +202,25 @@ async function refreshCookieState() {
   const dot = $("cookie-dot");
   const label = $("cookie-label");
   dot.className = "dot";
-  label.textContent = "正在检测 Blablalink 登录态…";
+  label.textContent = `正在检测 ${serviceLabel()} 登录态…`;
   try {
     const res = state.service === "lpass" ? await readWhitelistedLpassCookies() : await readWhitelistedBlablaCookies();
     state.cookieText = res.text;
     state.cookieCount = res.count;
     if (res.ready) {
       dot.className = "dot ok";
-      label.textContent = `已检测到 Blablalink 登录态（${res.count} 项白名单字段）`;
+      label.textContent = `已检测到 ${serviceLabel()} 登录态（${res.count} 项白名单字段）`;
       $("copy-cookie-btn").disabled = false;
     } else {
       dot.className = "dot warn";
-      label.textContent = "未检测到 Blablalink 登录态，请先登录官网";
+      label.textContent = `未检测到 ${serviceLabel()} 登录态，请先登录官网`;
       $("copy-cookie-btn").disabled = true;
     }
   } catch (_) {
     state.cookieText = "";
     state.cookieCount = 0;
     dot.className = "dot warn";
-    label.textContent = "读取 Blablalink Cookie 失败，请确认扩展权限";
+    label.textContent = `读取 ${serviceLabel()} Cookie 失败，请确认扩展权限`;
     $("copy-cookie-btn").disabled = true;
   }
   updateButtonState();
@@ -370,7 +374,7 @@ function updateButtonState() {
     return;
   }
   if (!state.cookieText) {
-    btn.textContent = "请先登录 Blablalink 官网";
+    btn.textContent = `请先登录 ${serviceLabel()} 官网`;
     btn.disabled = true;
     return;
   }
@@ -492,7 +496,7 @@ async function submitCookieBinding() {
   state.cookieCount = fresh.count;
   if (!fresh.ready) {
     await refreshCookieState();
-    setStatus("未检测到有效的 Blablalink 登录 Cookie，请先登录官网再重试。", "err");
+    setStatus(`未检测到有效的 ${serviceLabel()} 登录 Cookie，请先登录官网再重试。`, "err");
     return;
   }
 
@@ -594,7 +598,7 @@ async function copyFallbackCookies() {
   if (!state.cookieText) return;
   try {
     await navigator.clipboard.writeText(state.cookieText);
-    setStatus("已复制 Blablalink 白名单 Cookie（Netscape 7 列格式），可直接粘贴到登录页。", "ok");
+    setStatus(`已复制 ${serviceLabel()} 白名单 Cookie（可直接粘贴到登录页）。`, "ok");
   } catch (_) {
     setStatus("复制失败，请检查浏览器剪贴板权限。", "err");
   }
@@ -602,7 +606,7 @@ async function copyFallbackCookies() {
 
 async function init() {
   $("ext-version").textContent = `v${currentExtVersion()}`;
-  $("open-blabla").addEventListener("click", () => chrome.tabs.create({ url: BLABLA_URL }));
+  $("open-blabla").addEventListener("click", () => chrome.tabs.create({ url: serviceUrl() }));
   $("recheck-cookie").addEventListener("click", refreshCookieState);
   $("main-btn").addEventListener("click", handleMainButton);
   $("copy-cookie-btn").addEventListener("click", copyFallbackCookies);

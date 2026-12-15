@@ -67,6 +67,25 @@ async def _reply(bot: Bot, ev: Event, text: str, *, title: str = "LPass", **_ign
         raise
 
 
+_LPASS_LOGIN_GUIDE = (
+    "登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n"
+    "【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n"
+    "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 AliceUID 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
+    "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
+    "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
+    "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
+    "1. 直接打开上方登录链接，切到“账号密码”模式，无需安装任何浏览器扩展。\n"
+    "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定；账号密码登录可能因官方风控或验证码无法登录成功，优先使用浏览器助手。\n\n"
+    "【方式三：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
+    "1. 安装 Get cookies.txt Clean：\n"
+    "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
+    "2. 安装后打开 https://pass.levelinfinite.com/ 并登录自己的账号。\n"
+    "3. 点击浏览器中的扩展，复制当前站点Cookie，或导出cookies.txt。\n"
+    "4. 回到上方Bot登录链接，选择“粘贴 Cookie”，粘贴或选择导出的文件。\n\n"
+    "安全提示：账号密码与 Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
+)
+
+
 HELP = (
     "LEVEL INFINITE PASS 奖励中心\n"
     "#LPass绑定 —— 打开网页登录链接（浏览器内完成全部登录操作）\n"
@@ -115,10 +134,16 @@ async def lpass_bind(bot: Bot, ev: Event):
     pair = format_pair_code(getattr(session, "pair_code", ""))
     text = (
         "[BlablaBot·账号绑定]\n"
-        f"请在10分钟内打开下方链接，按页面提示完成 LEVEL INFINITE PASS 登录：\n{url}\n"
+        "区服：LI PASS 奖励中心\n"
+        "请在10分钟内打开下方链接，登录账号或导入Cookie。\n"
+        f"{url}\n"
         + (f"{pair}\n" if pair else "")
-        + "登录成功后 Bot 会自动保存登录态。\n"
-        "绑定成功后推荐发送 #LPass开启全量签到，每天自动签到。"
+        + "已安装 BlablaBot 浏览器助手并记住本 Bot 后，可直接复制下方短匹配码快速验证。\n"
+        "仅绑定本人 LIP 账号，不自动换号。\n"
+        "登录后加密保存Cookie，请勿在聊天中发送密码。\n"
+        "链接与短匹配码仅供本人使用，请勿转发；请不要使用其他人的链接。\n"
+        "如有拼图验证，按页面提示完成。\n"
+        + _LPASS_LOGIN_GUIDE
     )
     await _reply(bot, ev, text, at_sender=True)
 
@@ -156,7 +181,7 @@ async def lpass_rebind(bot: Bot, ev: Event):
         "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
         "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
         "1. 直接打开上方登录链接，切到“账号密码”模式，无需安装任何浏览器扩展。\n"
-        "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定。\n\n"
+        "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定；账号密码登录可能因官方风控或验证码无法登录成功，优先使用浏览器助手。\n\n"
         "【方式三：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
         "1. 安装 Get cookies.txt Clean：\n"
         "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
