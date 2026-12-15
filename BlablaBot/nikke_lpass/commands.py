@@ -20,7 +20,7 @@ from ..nikke_commands import command_prefix
 from ..nikke_login.commands import get_base_url
 from ..nikke_login.session import format_pair_code, sessions
 from .api import LPassAPI, LPassAuthError, LPassCookie, LPassError, parse_cookie
-from .auth import LoginError, login_with_password, verify
+from .auth import verify
 from .report import (render, render_auto_status, render_bind, render_compact,
                      render_status_detail)
 from .store import (
@@ -73,16 +73,13 @@ _LPASS_LOGIN_GUIDE = (
     "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 BlablaBot 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
     "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
     "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
-    "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
-    "1. 直接打开上方登录链接，切到“账号密码”模式，无需安装任何浏览器扩展。\n"
-    "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定；账号密码登录可能因官方风控或验证码无法登录成功，优先使用浏览器助手。\n\n"
-    "【方式三：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
+    "【方式二：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
     "1. 安装 Get cookies.txt Clean：\n"
     "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
     "2. 安装后打开 https://pass.levelinfinite.com/ 并登录自己的账号。\n"
     "3. 点击浏览器中的扩展，复制当前站点Cookie，或导出cookies.txt。\n"
     "4. 回到上方Bot登录链接，选择“粘贴 Cookie”，粘贴或选择导出的文件。\n\n"
-    "安全提示：账号密码与 Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
+    "安全提示：Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
 )
 
 
@@ -178,16 +175,13 @@ async def lpass_rebind(bot: Bot, ev: Event):
         "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 BlablaBot 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
         "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
         "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
-        "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
-        "1. 直接打开上方登录链接，切到“账号密码”模式，无需安装任何浏览器扩展。\n"
-        "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定；账号密码登录可能因官方风控或验证码无法登录成功，优先使用浏览器助手。\n\n"
-        "【方式三：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
+        "【方式二：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
         "1. 安装 Get cookies.txt Clean：\n"
         "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
         "2. 安装后打开 https://pass.levelinfinite.com/ 并登录自己的账号。\n"
         "3. 点击浏览器中的扩展，复制当前站点Cookie，或导出cookies.txt。\n"
         "4. 回到上方Bot登录链接，选择“粘贴 Cookie”，粘贴或选择导出的文件。\n\n"
-        "安全提示：账号密码与 Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
+        "安全提示：Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
     )
     await _reply(bot, ev, text, at_sender=True)
 

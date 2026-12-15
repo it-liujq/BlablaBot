@@ -294,3 +294,12 @@ python -m unittest discover -s tests
 - **#bla 去全局串行**：`Policy.concurrency`（1~5）+ `CommunityService._serial` 从 `asyncio.Lock` 改 `asyncio.Semaphore(concurrency)`；`CommunityScheduler.tick` 按 `policy.concurrency` 分组成批 `asyncio.gather(_run_row)`，notify 加锁；`community.store` 新增 `account_pacing(account,next_at)` 表（CREATE IF NOT EXISTS），`reserve` 改按账号读写下一次的 `next_at`，`finish_request` 不再写全局 switch barrier（无全局 pacing 读取）；`community.integration.setup` 增加 `concurrency` 参数，`runtime.setup_community` 读 `AliceUID_CommunityConcurrency`（default 2, 1~5），config_default 新增该项。
 - **验证**：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；临时 store 测试：a1 send → a2 wait → b1 send（账号间互不阻塞）。
 - **未做/后续**：`#bla` 浏览/点赞循环的提前 break、LPass ui 的 wait_for_selector 替换、share_link 浏览器复用未动。
+## 27. 去除 LPass 账号密码登录（2026-12-15，未提交）
+
+- 原因：实登验证发现 LPass 页面进入账号密码登录后验证码无法加载，页面只显示空白截屏和滑块；按用户要求去除该登录方式。
+- 改动：
+  - `nikke_lpass/routes.py`：删除「账号密码」tab、panel-password、captcha-image/滑块 UI 及 JS；删除 `LoginBody`/`CaptchaBody`、`_finish_password_login`、`POST /nikke/lpass/api/{token}/login`、`POST /nikke/lpass/api/{token}/captcha`、status 的 captcha 分支；清理 imports（asyncio/base64/secrets）与 `login_with_password` 引用；页面仅保留「浏览器助手（推荐）」与「粘贴 Cookie」两个入口。
+  - `nikke_lpass/auth.py`：重写为仅 `verify()`（LPassAPI 校验）；删除 Playwright/login_with_password/验证码相关全部代码。
+  - `nikke_lpass/commands.py`：删除 `login_with_password/LoginError` 导入；#LPass绑定 与 #LPass重新绑定 的登录指引删除「方式二：网页账号密码登录」，原方式三顺延为方式二；安全提示去掉「账号密码」。
+  - `nikke_help/draw.py`：LPass 帮助节删除「#LPass绑定 邮箱 密码」等条目，保留 #LPass绑定（简洁描述）、#LPass签到、#LPass开启全量签到、#LPass重新绑定、#LPass状态/#LPass解绑 5 条。
+- 验证：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；抽取 PAGE 的 <script> 经 node --check 通过。
