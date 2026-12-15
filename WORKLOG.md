@@ -264,3 +264,10 @@ python -m unittest discover -s tests
   - 支持 `on_captcha` 返回的滑块 `dx`（调 `_human_drag`）或点选坐标列表；无回调时仍保留 `_analyze` 自动识别兜底；验证码轮次上限 8 次。
   - `nikke_lpass/routes.py`：`_finish_password_login` 内建立 `on_captcha`：写 `session.captcha_id/png/size/kind`、`status="captcha"`、`captcha_event.wait()`；新增 `CaptchaBody`、`POST /nikke/lpass/api/{token}/captcha`（校验 challenge_id、dx 0~500，`captcha_event.set()`）；`lpass_status_data` 对 `captcha` 返回 `captcha_png(base64)/captcha_width/captcha_id`；页面 `账号密码` 区新增验证码图片 + 滑块 + 提交按钮，轮询 `captcha` 状态展示并 POST `/captcha`。
 - **验证**：`compileall` / `ruff F821 F822 F823 E9` / 31 项 unittest 通过。
+## 22. #LPass绑定 提示语参照 #bla登录补全 + Cookie 助手 LIPASS 文案（2026-12-15）
+
+- **问题 1**：`#LPass绑定` 文案之前被删得只剩一句链接，缺少 #bla登录 同款的完整「登录方式指引」。
+- **处理**：新增 `_LPASS_LOGIN_GUIDE`，按 #bla登录格式完整列出三种方式（浏览器助手推荐 / 账号密码 / Get cookies.txt Clean），适配 pass.levelinfinite.com，并在方式二明确「账号密码登录可能因官方风控或验证码无法登录成功，优先使用浏览器助手」；`#LPass重新绑定` 同步加该提示。
+- **问题 2**：Cookie 助手在 LPass 页面也显示「已检测到 Blablalink 登录态」「前往 Blablalink 官网」。
+- **处理**：popup.js 新增 `serviceLabel()/serviceUrl()` 根据 `state.service` 动态显示 LIPASS 文案；`open-blabla` 按服务打开 pass.levelinfinite.com 奖励中心；popup.html 默认文案改通用（Blablalink / LEVEL INFINITE PASS）。重新打包 zip。
+- **验证**：compileall / ruff / 31 unittest 通过；node --check popup.js 通过。
