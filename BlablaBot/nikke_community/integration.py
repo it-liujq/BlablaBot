@@ -24,8 +24,8 @@ class CommunityRuntime:
 
 
 def setup(*, state_path, load_binding, list_bindings, paused=lambda: False,
-          interval_seconds=5, max_interval_seconds=15, account_interval=(10,120), daily_requests=30, scheduler=None, register=True,
-          sign_time=lambda: DEFAULT, group_report=None, binding_hint=None):
+          interval_seconds=5, max_interval_seconds=15, account_interval=(10,120), daily_requests=30, concurrency=1,
+          scheduler=None, register=True, sign_time=lambda: DEFAULT, group_report=None, binding_hint=None):
     """Call once from the root plugin after gsuid_core is ready.
 
     load_binding(actor_id,bot_id) -> Binding | None (opens owned client).
@@ -34,7 +34,7 @@ def setup(*, state_path, load_binding, list_bindings, paused=lambda: False,
     """
     allowed = lambda: not paused()
     service = CommunityService(CommunityStore(state_path),
-                               policy=Policy(interval_seconds, daily_requests, max_interval_seconds, *account_interval), allowed=allowed)
+                               policy=Policy(interval_seconds, daily_requests, max_interval_seconds, *account_interval, concurrency=concurrency), allowed=allowed)
     commands = CommunityCommands(service, load_binding, allowed, sign_time=sign_time, group_report=group_report, binding_hint=binding_hint)
     runner = CommunityScheduler(commands, list_bindings, sign_time=sign_time)
     runtime = CommunityRuntime(service, commands, runner)

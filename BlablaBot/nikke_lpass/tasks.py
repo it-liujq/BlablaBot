@@ -232,7 +232,7 @@ class DailyRunner:
             out.append(item)
         return out
 
-    async def settle(self, result: DailyResult):
+    async def settle(self, result: DailyResult, *, attempts: int = 3, interval: float = 10):
         """只等本轮真正新完成的任务到账；历史已完成项不参与等待。
 
         最多 5 分钟、每 30 秒复查一次积分流水；命中即停。
@@ -243,14 +243,14 @@ class DailyRunner:
             # 本轮没有新完成项，刷新一次流水就返回，不等待
             await self._refresh_points(result)
             return
-        for attempt in range(10):
+        for attempt in range(max(1, int(attempts))):
             await self._refresh_points(result)
             names = {str(i.get("name", "")) for i in result.today_points}
             if expected <= names:
                 return
-            if attempt == 9:
+            if attempt == max(1, int(attempts)) - 1:
                 return
-            await self.sleep(30)
+            await self.sleep(interval)
 
     async def _signin_in_points(self) -> bool:
         """任务表没有每日签到项时，用记录页流水判断今天是否已签。"""

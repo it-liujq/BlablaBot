@@ -43,6 +43,9 @@ class CommunityStore(Lifecycle):
                     id INTEGER PRIMARY KEY CHECK(id=1), next_at REAL NOT NULL
                 );
                 INSERT OR IGNORE INTO pacing(id,next_at) VALUES (1, 0);
+                CREATE TABLE IF NOT EXISTS account_pacing (
+                    account TEXT PRIMARY KEY, next_at REAL NOT NULL DEFAULT 0
+                );
             """)
             columns = {row[1] for row in db.execute('PRAGMA table_info(accounts)')}
             if 'manual_lease' not in columns:
@@ -246,14 +249,14 @@ class CommunityStore(Lifecycle):
             used = db.execute("SELECT requests FROM budgets WHERE account=? AND day=?", (account, day)).fetchone()[0]
             if used >= max_requests:
                 return "limit", 0
-            pacing = db.execute('SELECT next_at,last_account,switch_at FROM pacing WHERE id=1').fetchone()
-            next_at = max(pacing['next_at'], pacing['switch_at'] if pacing['last_account'] and pacing['last_account'] != account else 0)
+            pacing = db.execute('SELECT next_at FROM account_pacing WHERE account=?', (account,)).fetchone()
+            next_at = pacing['next_at'] if pacing else 0
             if next_at > now:
                 db.execute('UPDATE accounts SET lease_until=? WHERE account=? AND lease=?',
                            (next_at + 600, account, lease))
                 return "wait", next_at - now
-            db.execute('UPDATE pacing SET next_at=?,last_account=?,switch_at=? WHERE id=1',
-                       (now + interval, account, now + switch_interval))
+            db.execute('INSERT INTO account_pacing(account,next_at) VALUES(?,?) ON CONFLICT(account) DO UPDATE SET next_at=excluded.next_at',
+                       (account, now + interval))
             db.execute("UPDATE accounts SET lease_until=? WHERE account=? AND lease=?", (now + 600, account, lease))
             db.execute("UPDATE budgets SET requests=requests+1 WHERE account=? AND day=?", (account, day))
             if action:
@@ -262,9 +265,8 @@ class CommunityStore(Lifecycle):
             return "send", 0
 
     def finish_request(self, account, now, switch_interval):
-        with self.transaction() as db:
-            db.execute('UPDATE pacing SET switch_at=max(switch_at,?) WHERE id=1 AND last_account=?',
-                       (now + switch_interval, account))
+        """Kept for compatibility; per-account pacing needs no global switch barrier."""
+        return None
 
     def record(self, account: str, day: str, action: tuple[str, str]):
         kind, target = action

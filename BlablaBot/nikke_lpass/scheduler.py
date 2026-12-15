@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ from .tasks import DailyRunner
 from .ui import send_friend_requests
 
 JOB_ID = "blablabot-lpass-auto"
+LPASS_GROUP_CONCURRENCY = 2
 try:
     TZ = ZoneInfo("Asia/Shanghai")
 except Exception:  # Windows 无 tzdata 时退回固定 +08:00
@@ -66,18 +68,28 @@ class LPassAutoScheduler:
                     logger.warning("LPass auto run failed error_type=%s", type(exc).__name__)
 
     async def run_group(self, bot_id: str, group_id: str, binds, day: str):
-        """群内全量签到：按账号依次执行，全部跑完后发一条群汇总。"""
+        """群内全量签到：最多 2 个账号并发，全部跑完后统一复检并群汇总。"""
         all_binds = await LPassBind.group_all(bot_id, group_id)
         enabled_ids = {str(b.user_id) for b in binds}
         not_enabled = [b for b in all_binds if str(b.user_id) not in enabled_ids]
         successes, failures = [], []
-        for bind in binds:
+        pending = []
+
+        async def _member(bind):
             display = bind.nickname or str(bind.user_id)
             try:
-                _text, signed, reason = await self._execute(bind, day, notify=False)
+                text, signed, reason, result = await self._execute(bind, day, notify=False, settle=False)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("LPass group member failed error_type=%s", type(exc).__name__)
-                signed, reason = False, "执行异常，请稍后检查"
+                return bind, display, False, "执行异常，请稍后检查", None
+            return bind, display, signed, reason, result
+
+        if LPASS_GROUP_CONCURRENCY <= 1:
+            outcomes = [await _member(bind) for bind in binds]
+        else:
+            outcomes = await asyncio.gather(*(_member(bind) for bind in binds))
+
+        for bind, display, signed, reason, result in outcomes:
             if signed:
                 successes.append(display)
             else:
@@ -85,12 +97,35 @@ class LPassAutoScheduler:
                 failures.append({"name": display, "qq": str(bind.user_id),
                                  "reason": reason, "streak": streak,
                                  "cookie": reason.startswith("登录态")})
+            if result is not None:
+                pending.append((bind, result))
+
+        await self._settle_group(pending)
+
         summary = self.group_message(successes, failures, not_enabled)
         logger.info("LPass group summary group=%s success=%s fail=%s",
                     group_id, len(successes), len(failures))
         await self.notify_group(bot_id, group_id, binds[0] if binds else all_binds[0], summary,
                                 mentions=[f["qq"] for f in failures])
 
+    async def _settle_group(self, pending):
+        """全群账号跑完后统一做短复检（3 次 × 10 秒），不再让单账号阻塞 5 分钟。"""
+        if not pending:
+            return
+        sem = asyncio.Semaphore(2)
+
+        async def _one(bind, result):
+            cookie = decrypt_cookie(bind.cookie_enc)
+            if cookie is None:
+                return
+            async with sem:
+                try:
+                    async with LPassAPI(cookie) as api:
+                        await DailyRunner(api).settle(result, attempts=3, interval=10)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("LPass group settle failed error_type=%s", type(exc).__name__)
+
+        await asyncio.gather(*(_one(bind, result) for bind, result in pending))
     def group_message(self, successes, failures, not_enabled) -> str:
         complete = not failures
         head = ("✅" if complete else "⚠️") + " [BlablaBot] LIPASS"
@@ -135,8 +170,9 @@ class LPassAutoScheduler:
         except Exception as exc:  # noqa: BLE001
             logger.warning("LPass group notify failed error_type=%s", type(exc).__name__)
 
-    async def _execute(self, bind, day: str, *, notify: bool = True):
-        """执行单个账号，返回 (文本, 是否签到成功, 失败原因)。"""
+    async def _execute(self, bind, day: str, *, notify: bool = True, settle: bool = True):
+        """执行单个账号，返回 (文本, 是否签到成功, 失败原因, DailyResult)。"""
+        started = time.perf_counter()
         cookie = decrypt_cookie(bind.cookie_enc)
         if cookie is None or cookie.expired:
             text = "LPass 全量签到：登录态已过期，请重新发送 #LPass绑定。"
@@ -144,9 +180,10 @@ class LPassAutoScheduler:
                                      summary=text, success=False)
             if notify:
                 await self.notify(bind, text)
-            return text, False, "登录态已过期，请发送 #LPass绑定 重新绑定"
+            return text, False, "登录态已过期，请发送 #LPass绑定 重新绑定", None
         signed = False
         reason = "未确认签到成功"
+        result = None
         try:
             async with LPassAPI(cookie) as api:
                 friend = None
@@ -156,7 +193,7 @@ class LPassAutoScheduler:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("LPass auto friend ui skipped error_type=%s",
                                    type(exc).__name__)
-                result = await DailyRunner(api).run()
+                result = await DailyRunner(api).run(settle=settle)
                 if friend is not None:
                     if friend.share_link:
                         result.friend_link = friend.share_link
@@ -179,9 +216,11 @@ class LPassAutoScheduler:
             reason = "执行异常，请稍后检查"
         await LPassBind.mark_ran(bind.user_id, bind.bot_id, day=day,
                                  summary=text, success=signed)
+        logger.info("LPass execute done success=%s elapsed_ms=%s", signed,
+                    int((time.perf_counter() - started) * 1000))
         if notify:
             await self.notify(bind, text)
-        return text, signed, reason
+        return text, signed, reason, result
 
     async def run_one(self, bind, day: str):
         await self._execute(bind, day, notify=True)

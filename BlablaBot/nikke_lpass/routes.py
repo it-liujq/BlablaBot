@@ -369,8 +369,8 @@ async def lpass_login_submit(token: str, payload: LoginBody):
     if session.status == "success":
         cached = _RESULTS.get(token)
         return JSONResponse(cached or {"ok": True, "status": "success", "nickname": session.nickname})
-    if session.status == "logging_in":
-        return JSONResponse({"ok": True, "status": "logging_in"})
+    if session.status in ("logging_in", "captcha"):
+        return JSONResponse({"ok": True, "status": session.status})
     email = payload.email.strip()
     password = payload.password
     if not email or not password:

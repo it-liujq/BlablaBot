@@ -133,8 +133,7 @@ async def lpass_bind(bot: Bot, ev: Event):
     url = f"{get_base_url()}/nikke/lpass/{session.token}"
     pair = format_pair_code(getattr(session, "pair_code", ""))
     text = (
-        "[BlablaBot·账号绑定]\n"
-        "区服：LI PASS 奖励中心\n"
+        "[LI PASS·账号绑定]\n"
         "请在10分钟内打开下方链接，登录账号或导入Cookie。\n"
         f"{url}\n"
         + (f"{pair}\n" if pair else "")

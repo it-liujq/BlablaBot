@@ -61,9 +61,12 @@ class CommunityScheduler:
                         current.append(item['owner'])
                 rows=[r for r in rows if service.owner(str(r[0]),str(r[1]),str(r[2])) in current]
             processed = set()
-            for actor, bot, revision in rows:
+            concurrency = max(1, min(5, int(getattr(service.policy, "concurrency", 1) or 1)))
+            notify_lock = asyncio.Lock()
+
+            async def _run_row(actor, bot, revision):
                 if cycle_day(service.clock()) != batch_day:
-                    break
+                    return
                 if not self.commands.enabled():
                     return
                 binding = None
@@ -71,30 +74,38 @@ class CommunityScheduler:
                 try:
                     if not service.user_allowed(str(actor)):
                         service.pause_owner(str(actor), str(bot), str(revision))
-                        continue
+                        return
                     binding = await self.commands.load_binding(str(actor), str(bot))
                     if binding is None:
-                        service.unavailable(str(actor),str(bot),str(revision))
-                        continue
+                        service.unavailable(str(actor), str(bot), str(revision))
+                        return
                     if (str(binding.actor_id), str(binding.bot_id), binding.revision) != (str(actor), str(bot), str(revision)):
-                        continue
+                        return
                     await service.run(binding.client, str(actor), str(bot), str(revision))
                 except asyncio.CancelledError:
                     cancelled = True
                     raise
                 except Exception as exc:
                     import logging
-                    logging.getLogger(__name__).warning('BlablaBot community account error_type=%s',type(exc).__name__)
+                    logging.getLogger(__name__).warning('BlablaBot community account error_type=%s', type(exc).__name__)
                 finally:
                     try:
                         if binding is not None:
                             await binding.client.close()
                     finally:
                         if not cancelled:
-                            service.store.mark_processed(service.owner(str(actor),str(bot),str(revision)),batch_day)
-                            processed.add((str(actor),str(bot)))
-                            await self._notify(batch_day,processed)
-            await self._notify(batch_day,processed)
+                            service.store.mark_processed(service.owner(str(actor), str(bot), str(revision)), batch_day)
+                            processed.add((str(actor), str(bot)))
+                            async with notify_lock:
+                                await self._notify(batch_day, processed)
+
+            if concurrency <= 1:
+                for actor, bot, revision in rows:
+                    await _run_row(actor, bot, revision)
+            else:
+                for i in range(0, len(rows), concurrency):
+                    await asyncio.gather(*(_run_row(*row) for row in rows[i:i + concurrency]))
+            await self._notify(batch_day, processed)
 
     async def _notify(self, day, processed):
         if self.notifier is None:

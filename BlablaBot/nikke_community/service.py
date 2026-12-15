@@ -30,14 +30,16 @@ class Policy:
     max_interval: float = 15.0
     switch_min: float = 10.0
     switch_max: float = 120.0
+    concurrency: int = 1
 
     def __post_init__(self):
         values = (self.min_interval, self.max_interval, self.switch_min, self.switch_max)
         if (any(type(value) not in (int, float) or not math.isfinite(value) for value in values)
                 or not 1 <= self.min_interval <= self.max_interval <= 3600
                 or not 1 <= self.switch_min <= self.switch_max <= 3600
-                or type(self.daily_requests) is not int or not 1 <= self.daily_requests <= 30):
-            raise ValueError("Community ranges: 1..3600s, daily requests 1..30")
+                or type(self.daily_requests) is not int or not 1 <= self.daily_requests <= 30
+                or type(self.concurrency) is not int or not 1 <= self.concurrency <= 5):
+            raise ValueError("Community ranges: 1..3600s, daily requests 1..30, concurrency 1..5")
 
 
 class CommunityService:
@@ -51,7 +53,9 @@ class CommunityService:
         self.policy = policy or Policy()
         self.clock, self.sleep = clock, sleep
         self.uniform = uniform
-        self._serial = asyncio.Lock()
+        # Per-account pacing is enforced by the store; this semaphore only limits
+        # how many accounts may execute concurrently (1 = original serial mode).
+        self._serial = asyncio.Semaphore(max(1, int(getattr(self.policy, "concurrency", 1) or 1)))
         self.binding_current = None
 
     def prepare_cycle(self):

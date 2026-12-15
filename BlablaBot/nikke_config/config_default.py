@@ -321,6 +321,9 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
     'AliceUID_CommunityAccountRange': GsStrConfig(
         "社区换账号随机等待（秒）", "最小值-最大值，默认10-120。下一账号首次请求需同时满足请求间隔与上一账号最后响应后的换号等待；取较晚时刻，不叠加。重启生效。", "10-120",
     ),
+    'AliceUID_CommunityConcurrency': GsIntConfig(
+        "社区并发账号数", "同时执行社区签到的账号数，默认2，可设1~5；1=原串行。仅跨账号并发，每账号自身的请求随机间隔仍生效。保存后重启生效。", 2, 5,
+    ),
     'AliceUID_CommunityDailyRequests': GsIntConfig(
         "社区每日请求上限",
         "每账号北京时间08:00开始的周期最多30次（含查询与失败请求），可调低，修改后重启生效",

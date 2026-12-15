@@ -276,3 +276,21 @@ python -m unittest discover -s tests
 - 改名：`assets/aliceuid-cookie-helper.zip` → `assets/blabot-cookie-helper.zip`，`COOKIE_HELPER_FILENAME` / `COOKIE_HELPER_RAW_URL` / 页面下载链接 / 文案全部同步（`BlablaBot 浏览器助手` / `BlablaBot Cookie 助手`）；zip 由 `assets/cookie_helper` 重新打包。
 - 扩展 popup：登录态检测区改为两行独立状态——`Blablalink 登录态` 与 `LEVEL INFINITE PASS 登录态` 同时检测、各自显示「已检测到 N 项白名单字段 / 未检测到」；新增快速链接按钮「前往 Blablalink 官网 ↗」「前往 LEVEL INFINITE PASS ↗」，`refreshCookieState` 同时调用 `readWhitelistedBlablaCookies()` 与 `readWhitelistedLpassCookies()`。
 - 验证：node --check popup.js、compileall、ruff、31 unittest 通过。
+## 24. #LPass绑定 标题改为 [LI PASS·账号绑定]（2026-12-15）
+
+- 按用户要求：`#LPass绑定` 提示语中 `[BlablaBot·账号绑定]` + `区服：LI PASS 奖励中心` 两行改为单行 `[LI PASS·账号绑定]`；其余提示内容不变。
+- 另：本地可见窗口 Playwright 已验证 LPass 页面可到达「密码登录」输入框（email_inputs=1, password_inputs=1, submit_box valid）；等待用户手动输入账号密码与验证码后抓取 Cookie。
+- 按要求本轮不提交 git。
+- **2026-12-15 验证结果**：本地可见 Playwright 窗口由用户手动输入 LIP 账号密码并完成验证码后，自动抓到 lip_* Cookie（openid 1148****9457，剩余 29 天，token len 40），`verify` 成功：nickname=qingge，points=31989。LPass 账号密码登录本地端到端验证通过。
+## 25. LPass 代码审计与 Playwright 生命周期复核（2026-12-15，未提交）
+
+- 发现并修复：`lpass_login_submit` 只在 status=="logging_in" 时阻止重入；进入 `captcha` 状态后再次点「登录并绑定」会再建 task 再起一个浏览器（旧 task 仍在等 captcha_event，最多 300s）→ 可能多个 Playwright 浏览器并存。改为 `if session.status in ("logging_in","captcha"): return 当前 status`。
+- Playwright 生命周期审计：`lpass/auth.py::login_with_password` 为 `async with browser_playwright(...)` + `try/finally: await browser.close()`；`nikke_lpass/ui.py::send_friend_requests/open_link_anonymous` 均有 finally close；`nikke_login/browser.py::login` 有 finally ctx.close()+browser.close()；`nikke_browser/runtime.py` 的 prepare/probe 内 browser.close()；无其他 async_playwright call。本地可见窗口登录完成后已查无残留 Chrome for Testing/headless 进程。
+- 另：`login_with_password` 的 `on_captcha` 回调路径尚未实际手动走通（用户手动完成的是站点自带的验证码界面，不是 /captcha route）；需后续测试。
+## 26. 签到加速 1-4 项修改（2026-12-15，未提交）
+
+- **#LPass settle 长等待拆除**：`DailyRunner.settle(result, *, attempts=3, interval=10)`（原 10×30s→3×10s 上限）；`run_group` 中调 `_execute(..., settle=False)`，全群账号结束后 `_settle_group()` 以 Semaphore(2) 并发做短复检。
+- **#LPass 群内并发**：`run_group` 改用 `asyncio.gather` 全部 members，`LPASS_GROUP_CONCURRENCY = 2`；`_execute` 增加 `settle` 参数并返回 `DailyResult`，`logger.info('LPass execute done ... elapsed_ms')` 阶段计时；`_settle_group` 2 并发。
+- **#bla 去全局串行**：`Policy.concurrency`（1~5）+ `CommunityService._serial` 从 `asyncio.Lock` 改 `asyncio.Semaphore(concurrency)`；`CommunityScheduler.tick` 按 `policy.concurrency` 分组成批 `asyncio.gather(_run_row)`，notify 加锁；`community.store` 新增 `account_pacing(account,next_at)` 表（CREATE IF NOT EXISTS），`reserve` 改按账号读写下一次的 `next_at`，`finish_request` 不再写全局 switch barrier（无全局 pacing 读取）；`community.integration.setup` 增加 `concurrency` 参数，`runtime.setup_community` 读 `AliceUID_CommunityConcurrency`（default 2, 1~5），config_default 新增该项。
+- **验证**：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；临时 store 测试：a1 send → a2 wait → b1 send（账号间互不阻塞）。
+- **未做/后续**：`#bla` 浏览/点赞循环的提前 break、LPass ui 的 wait_for_selector 替换、share_link 浏览器复用未动。

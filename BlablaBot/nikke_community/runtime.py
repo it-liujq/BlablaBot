@@ -68,6 +68,7 @@ def setup_community(*, policy=None):
             interval_seconds=request_range[0], max_interval_seconds=request_range[1],
             account_interval=configured_range(AliceUIDConfig, SWITCH_KEY),
             daily_requests=bounded('AliceUID_CommunityDailyRequests', 30, 1, 30),
+            concurrency=bounded('AliceUID_CommunityConcurrency', 2, 1, 5),
             sign_time=lambda: configured_sign_time(),
             group_report=report_group,
             binding_hint=binding_hint,
