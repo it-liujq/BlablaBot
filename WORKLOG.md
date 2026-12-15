@@ -1,4 +1,4 @@
-# 本会话修改记录
+﻿# 本会话修改记录
 
 本文件记录本次会话中针对 BlablaBot（原 AliceUID）所做的全部修改：问题、原因、处理与验证。
 
@@ -244,3 +244,16 @@ python -m unittest discover -s tests
   - 原因 3：`flow.start()` 若在 `remote` 前抛错/被取消，没有 watcher，全靠 GC 不会关浏览器。
   - 处理：整个截图登录链路已删除，LPass 主登录不再启动任何 Playwright；残留的 `login_with_password` 也改走 `nikke_browser.runtime` 的 `async with playwright(...)` + `browser.close()`，由共享 manager 管生命周期和自动安装。
 - **验证**：`compileall` 通过；`ruff F821/F822/F823/E9` 通过；31 项单元测试通过；node --check 扩展 JS 通过；`LOGIN_URL_RE` 实测可匹配 `/nikke/lpass/<token>`；配置键全部存在无重复；版本 1.5.0。
+## 20. LPass 重新绑定命令与登录提示文案整理（2026-12-15）
+
+- **需求**：
+  1. 新增 `#LPass重新绑定`，提示参考 #bla 重新登录的格式；
+  2. `#LPass绑定` 不再提供 `#LPass绑定 Cookie内容` / 浏览器助手 / 邮箱密码 等参数式用法，一个命令发登录链接，全部在网页内完成；
+  3. #bla 登录提示里 URL、短匹配码与「登录方式指引」文本节点无分隔粘在一起，需要换行/分隔。
+- **处理**：
+  - `nikke_lpass/commands.py` 新增 `@_register(sv_lpass, _triggers("#LPass重新绑定"))` 的 `lpass_rebind`：已有绑定才可用；创建/复用 lpass session，记录 `session.replace_revision = 原 lip_openid`；发送 `[BlablaBot·重新登录]` 提示（区服：LI PASS 奖励中心、10 分钟链接、短匹配码、只更新本人同账号、失败保留原绑定、每日预算不会重置、三种登录方式指引）；
+  - `lpass_bind` 删除全部参数分支（Cookie 文本/邮箱密码），只保留一条 `[BlablaBot·账号绑定]` 链接消息；`HELP` 同步删除参数式说明并加入 `#LPass重新绑定`；帮助图 LPass 分节命令文案同步；
+  - `lpass_cookie_submit` / `_complete_binding` 增加重新绑定同账号校验：`session.replace_revision` 存在且新 `cookie.openid` 不一致时失败且原绑定保留；
+  - `nikke_login/commands.py::_send_login_link`：在各 MessageSegment.text 节点间补 `\n`（explanation、url、pair_code、二维码后、登录方式指引前后），避免「链接...登录方式指引 RKTAY-FNWU」粘连。
+- **验证**：`compileall` / `ruff F821 F822 F823 E9` 通过；31 项单元测试通过；`#LPass重新绑定` 已注册且命令列表无残留参数式文案。
+

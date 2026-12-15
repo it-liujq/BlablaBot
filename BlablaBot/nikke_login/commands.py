@@ -170,13 +170,14 @@ async def _send_login_link(bot, text, url, *, pair_code="", ev=None):
     qr_png = _make_qr_png(url) if qr_enabled else None
     # URL & pair code are independent nodes for QQ Select All/Copy; no duplicate embedded URL.
     explanation = "\n".join(line.strip() for line in text.replace(url, "").splitlines() if line.strip())
-    content = [MessageSegment.text(explanation), MessageSegment.text(url)]
+    content = [MessageSegment.text(explanation + "\n"), MessageSegment.text(url + "\n")]
     if pair_code:
-        content.append(MessageSegment.text(pair_code))
+        content.append(MessageSegment.text(pair_code + "\n"))
     if qr_png:
         content.append(MessageSegment.image(qr_png))
+        content.append(MessageSegment.text("\n"))
     content.append(MessageSegment.text(
-        '登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n'
+        '\n登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n'
         '【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n'
         '1. 打开上方登录链接，切到“导入Cookie”，点击“安装BlablaBot浏览器助手”下载并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n'
         '2. 打开 https://www.blablalink.com/ 登录自己的账号后，点击浏览器右上角助手图标。\n'

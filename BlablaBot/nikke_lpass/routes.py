@@ -241,6 +241,11 @@ async def _complete_binding(token: str, session, cookie) -> None:
         await _notify_session(session, f"LEVELINFINITEPASS绑定失败：{exc}")
         return
     nickname = str(summary.get("nickname") or cookie.user_name or "")
+    if getattr(session, "replace_revision", "") and str(session.replace_revision) != str(cookie.openid):
+        session.status = "failed"
+        session.error = "重新绑定须使用原账号；原绑定未替换。"
+        await _notify_session(session, "LEVELINFINITEPASS绑定失败：重新绑定须使用原账号；原绑定未替换。")
+        return
     try:
         await LPassBind.save_bind(
             session.user_id, session.bot_id, session.group_id,
@@ -368,6 +373,10 @@ async def lpass_cookie_submit(session, cookie_text: str) -> JSONResponse:
         return JSONResponse({"ok": False, "status": "failed",
                              "msg": f"校验失败：{exc}"}, status_code=400)
     nickname = str(summary.get("nickname") or cookie.user_name or "")
+    if getattr(session, "replace_revision", "") and str(session.replace_revision) != str(cookie.openid):
+        session.status = "failed"
+        session.error = "重新绑定须使用原账号；原绑定未替换。"
+        return JSONResponse({"ok": False, "status": "failed", "msg": session.error}, status_code=400)
     try:
         await LPassBind.save_bind(
             session.user_id, session.bot_id, session.group_id,

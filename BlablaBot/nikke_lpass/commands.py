@@ -69,9 +69,8 @@ async def _reply(bot: Bot, ev: Event, text: str, *, title: str = "LPass", **_ign
 
 HELP = (
     "LEVEL INFINITE PASS 奖励中心\n"
-    "#LPass绑定 —— 发一个网页登录链接（推荐，账号密码只在浏览器输入）\n"
-    "#LPass绑定 cookie内容 —— 粘贴浏览器里 pass.levelinfinite.com 的 Cookie\n"
-    "#LPass绑定 邮箱 密码 —— 由 Bot 打开网页登录并保存登录态\n"
+    "#LPass绑定 —— 打开网页登录链接（浏览器内完成全部登录操作）\n"
+    "#LPass重新绑定 —— 已绑定后更新登录态（同账号更新）\n"
     "#LPass签到 —— 签到 + 好友请求/分享 + 领取，默认回简要结果\n"
     "#LPass签到 完整日志 —— 返回原来的完整任务日志\n"
     "#LPass开启全量签到 [HH:MM] —— 为本人开启每日全量签到（默认 08:45）\n"
@@ -103,89 +102,70 @@ async def _load_api(user_id: str, bot_id: str) -> tuple[Optional[LPassBind], Opt
 
 @_register(sv_lpass, _triggers("#LPass绑定"))
 async def lpass_bind(bot: Bot, ev: Event):
-    text = (ev.text or "").strip()
-    if not text:
-        # 与 #bla登录 一致：给一个网页登录链接，账号密码只在浏览器里输入
-        active = sessions.active(ev.user_id, ev.bot_id)
-        if active is not None and active.mode == "lpass":
-            session = active
-        else:
-            session = sessions.create(ev.user_id, ev.bot_id, ev.group_id, area_id=0, ttl=600)
-            session.mode = "lpass"
-            # 绑定结果要回发到聊天，这里记下推送路由
-            session.notify_ws = str(getattr(ev, "WS_BOT_ID", "") or "")
-            session.notify_self = str(getattr(ev, "bot_self_id", "") or "")
-        url = f"{get_base_url()}/nikke/lpass/{session.token}"
-        pair = format_pair_code(getattr(session, "pair_code", ""))
-        await _reply(bot, ev,
-            "请在浏览器打开下面的链接登录 LEVEL INFINITE PASS（10 分钟内有效）：\n"
-            f"{url}\n\n"
-            + (f"本页短匹配码：{pair}\n" if pair else "")
-            + "【推荐】安装 BlablaBot 浏览器助手（电脑版 Chrome / Edge）：\n"
-            "1. 打开上方链接 →「浏览器助手（推荐）」→ 下载并加载扩展；\n"
-            "2. 登录 pass.levelinfinite.com 后点浏览器右上角助手，自动识别本页 → 确认提取 Cookie 并绑定。\n\n"
-            "也可私聊发「#LPass绑定 Cookie内容」或「#LPass绑定 邮箱 密码」。\n"
-            "绑定成功后推荐发送 #LPass开启全量签到，每天自动签到。",
-            at_sender=True)
-        return
-    # Cookie 与密码都是登录态，只允许私聊提交，避免在群里泄露。
-    if getattr(ev, "group_id", None) and _looks_like_cookie(text):
-        await _reply(bot, ev, "Cookie 属于登录凭据，请在与 Bot 的私聊里发送 #LPass绑定。", at_sender=True)
-        return
-    credentials = None if _looks_like_cookie(text) else _split_credentials(text)
-    if credentials is not None and getattr(ev, "group_id", None):
-        await _reply(bot, ev, "账号密码登录请在与 Bot 的私聊里使用 #LPass绑定 邮箱 密码。", at_sender=True)
-        return
-    async with _lock(ev.user_id, ev.bot_id):
-        cookie: Optional[LPassCookie] = None
-        if _looks_like_cookie(text):
-            cookie = parse_cookie(text)
-            if cookie is None:
-                await _reply(bot, ev, 
-                    "这段内容里没有 lip_openid / lip_token，请从 pass.levelinfinite.com 的"
-                    "开发者工具 → Application → Cookies 复制完整一段。",
-                    at_sender=True,
-                )
-                return
-        else:
-            if credentials is None:
-                await _reply(bot, ev, HELP, at_sender=True)
-                return
-            email, password = credentials
-            await _reply(bot, ev, "正在打开网页登录，可能需要 30~60 秒，请不要重复发送。", at_sender=True)
-            try:
-                cookie = await login_with_password(email, password)
-            except LoginError as exc:
-                await _reply(bot, ev, str(exc), at_sender=True)
-                return
-            except Exception as exc:  # noqa: BLE001
-                logger.error(f"[Lpass] 网页登录失败 error_type={type(exc).__name__}")
-                await _reply(bot, ev, "网页登录未完成，请稍后重试或改用 Cookie 绑定。", at_sender=True)
-                return
+    """发送绑定链接。所有登录操作都在网页内完成（浏览器助手/页面内选择）。"""
+    active = sessions.active(ev.user_id, ev.bot_id)
+    if active is not None and active.mode == "lpass":
+        session = active
+    else:
+        session = sessions.create(ev.user_id, ev.bot_id, ev.group_id, area_id=0, ttl=600)
+        session.mode = "lpass"
+        session.notify_ws = str(getattr(ev, "WS_BOT_ID", "") or "")
+        session.notify_self = str(getattr(ev, "bot_self_id", "") or "")
+    url = f"{get_base_url()}/nikke/lpass/{session.token}"
+    pair = format_pair_code(getattr(session, "pair_code", ""))
+    text = (
+        "[BlablaBot·账号绑定]\n"
+        f"请在10分钟内打开下方链接，按页面提示完成 LEVEL INFINITE PASS 登录：\n{url}\n"
+        + (f"{pair}\n" if pair else "")
+        + "登录成功后 Bot 会自动保存登录态。\n"
+        "绑定成功后推荐发送 #LPass开启全量签到，每天自动签到。"
+    )
+    await _reply(bot, ev, text, at_sender=True)
 
-        try:
-            summary = await verify(cookie)
-        except LPassAuthError:
-            await _reply(bot, ev, "登录态无效或已过期，请确认复制的是当前浏览器会话的 Cookie。", at_sender=True)
-            return
-        except LPassError as exc:
-            await _reply(bot, ev, f"登录态校验失败：{exc}", at_sender=True)
-            return
 
-        nickname = str(summary.get("nickname") or cookie.user_name or "")
-        await LPassBind.save_bind(
-            ev.user_id, ev.bot_id, ev.group_id,
-            cookie_enc=encrypt_cookie(cookie),
-            lip_openid=cookie.openid,
-            nickname=nickname,
-            expire_at=cookie.expire_at,
-        )
-        await _reply(bot, ev, 
-            render_bind(nickname, int(summary.get("points") or 0),
-                        masked=mask_openid(cookie.openid),
-                        expire_days=cookie.days_left),
-            at_sender=True,
-        )
+@_register(sv_lpass, _triggers("#LPass重新绑定"))
+async def lpass_rebind(bot: Bot, ev: Event):
+    """已绑定用户更新登录态：只更新本人同账号，失败保留原绑定。"""
+    bind = await LPassBind.get_bind(ev.user_id, ev.bot_id)
+    if bind is None:
+        await _reply(bot, ev, "还没有绑定。请先发送 #LPass绑定。", at_sender=True)
+        return
+    active = sessions.active(ev.user_id, ev.bot_id)
+    if active is not None and active.mode == "lpass":
+        session = active
+    else:
+        session = sessions.create(ev.user_id, ev.bot_id, ev.group_id, area_id=0, ttl=600)
+        session.mode = "lpass"
+        session.notify_ws = str(getattr(ev, "WS_BOT_ID", "") or "")
+        session.notify_self = str(getattr(ev, "bot_self_id", "") or "")
+    session.replace_revision = str(bind.lip_openid or "")
+    url = f"{get_base_url()}/nikke/lpass/{session.token}"
+    pair = format_pair_code(getattr(session, "pair_code", ""))
+    text = (
+        "[BlablaBot·重新登录]\n"
+        "区服：LI PASS 奖励中心\n"
+        f"请在10分钟内打开链接，登录原 LIPASS 账号或导入其Cookie：\n{url}\n"
+        + (f"{pair}\n" if pair else "")
+        + "\n已安装 BlablaBot 浏览器助手并记住本 Bot 后，也可直接复制下方短匹配码一键更新。\n"
+        "仅更新本人同账号的Cookie；失败保留原绑定。链接与短匹配码仅供本人使用，请勿转发。\n"
+        "同号更新后将自动尝试延续已开启的全量签到，每日预算不会重置。\n\n"
+        "登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n"
+        "【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n"
+        "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 AliceUID 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
+        "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
+        "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
+        "【方式二：网页账号密码登录（免装扩展 · 手机端适用）】\n"
+        "1. 直接打开上方登录链接，切到“账号密码”模式，无需安装任何浏览器扩展。\n"
+        "2. 输入 LIP 账号邮箱与密码并按页面提示完成拼图/点选验证即可绑定。\n\n"
+        "【方式三：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
+        "1. 安装 Get cookies.txt Clean：\n"
+        "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
+        "2. 安装后打开 https://pass.levelinfinite.com/ 并登录自己的账号。\n"
+        "3. 点击浏览器中的扩展，复制当前站点Cookie，或导出cookies.txt。\n"
+        "4. 回到上方Bot登录链接，选择“粘贴 Cookie”，粘贴或选择导出的文件。\n\n"
+        "安全提示：账号密码与 Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
+    )
+    await _reply(bot, ev, text, at_sender=True)
 
 
 def _valid_time(value: str) -> bool:
