@@ -255,10 +255,51 @@ async def _wait_lip_cookie(context, *, timeout: float) -> Optional[LPassCookie]:
     return None
 
 
+async def _capture_login_captcha(page, box):
+    shot = b""
+    for sel in ("#tcaptcha_iframe", ".tcaptcha-transform", "iframe[src*='captcha']"):
+        try:
+            loc = page.locator(sel).first
+            if await loc.count():
+                shot = await loc.screenshot(scale="css", timeout=15000)
+                if shot:
+                    break
+        except Exception:  # noqa: BLE001
+            continue
+    if not shot:
+        try:
+            import io
+            from PIL import Image
+            full = await page.screenshot(timeout=20000)
+            img = Image.open(io.BytesIO(full)).convert("RGB")
+            left, top = int(box["x"]), int(box["y"])
+            img = img.crop((left, top, left + int(box["width"]), top + int(box["height"])))
+            buf = io.BytesIO(); img.save(buf, format="PNG"); shot = buf.getvalue()
+        except Exception:  # noqa: BLE001
+            shot = b""
+    return shot
+
+
+async def _apply_captcha_answer(page, box, answer):
+    if isinstance(answer, (int, float)) and not isinstance(answer, bool):
+        from ..nikke_login.browser import _human_drag
+        await _human_drag(page, box["x"] + 40, box["y"] + box["height"] - 24, float(answer))
+    elif isinstance(answer, list):
+        for pt in answer[:12]:
+            await page.mouse.click(box["x"] + float(pt.get("x", 0)),
+                                   box["y"] + float(pt.get("y", 0)))
+            await page.wait_for_timeout(300)
+        await page.mouse.click(box["x"] + box["width"] * 0.88, box["y"] + box["height"] * 0.93)
+
+
 async def login_with_password(email: str, password: str, *,
-                              timeout: int = 150,
-                              on_step: Optional[Callable[[str], None]] = None) -> LPassCookie:
-    """用账号密码在网页端登录，回捞 lip_* Cookie（共享浏览器管理器，单次启动单次关闭）。"""
+                              timeout: int = 600,
+                              on_step: Optional[Callable[[str], None]] = None,
+                              on_captcha: Optional[Callable[[dict], object]] = None) -> LPassCookie:
+    """用账号密码在网页端登录，回捞 lip_* Cookie。
+
+    参考 #bla 账号密码登录：共享浏览器管理器、阶段提示、验证码回传网页由用户提交。
+    """
     from ..nikke_browser.runtime import playwright as browser_playwright
 
     def step(text: str):
@@ -268,7 +309,7 @@ async def login_with_password(email: str, password: str, *,
             except Exception:  # noqa: BLE001
                 pass
 
-    deadline = time.time() + max(60, int(timeout))
+    deadline = time.time() + max(120, int(timeout))
     async with browser_playwright(error_type=LoginError, operation="LPass 账号密码登录") as p:
         browser = await p.chromium.launch(headless=True)
         try:
@@ -297,24 +338,47 @@ async def login_with_password(email: str, password: str, *,
 
             step("提交登录")
             if not await _submit(page):
-                raise LoginError("没找到登录提交按钮，请改用 Cookie 绑定。")
+                raise LoginError("没找到登录提交按钮，请改用浏览器助手登录。")
 
             step("处理可能的人机验证")
             await page.wait_for_timeout(4000)
-            if await _captcha_present(context):
-                if await _solve_captcha(context, page):
-                    step("人机验证已通过")
-                else:
-                    step("人机验证未自动通过")
-
-            step("等待登录完成")
-            remaining = max(15.0, deadline - time.time())
-            cookie = await _wait_lip_cookie(context, timeout=remaining)
-            if cookie is None:
-                raise LoginError(
-                    "登录未完成：可能需要人机验证或邮箱验证码，"
-                    "请在浏览器手动登录后用「#LPass绑定 Cookie内容」。")
-            return cookie
+            rounds = 0
+            while time.time() < deadline:
+                cookie = await _wait_lip_cookie(context, timeout=2)
+                if cookie is not None:
+                    return cookie
+                if await _captcha_present(context):
+                    rounds += 1
+                    if rounds > 8:
+                        raise LoginError("人机验证多次未通过，请改用浏览器助手登录。")
+                    box = await _captcha_box(page)
+                    shot = await _capture_login_captcha(page, box) if box else b""
+                    if not box or not shot:
+                        await page.wait_for_timeout(1000)
+                        continue
+                    step("等待验证码确认")
+                    answer = None
+                    if on_captcha is not None:
+                        answer = await on_captcha({"png": shot,
+                                                   "width": int(box["width"]),
+                                                   "height": int(box["height"]),
+                                                   "kind": "slider"})
+                        if answer is None:
+                            raise LoginError("验证码等待超时，请重试。")
+                    else:
+                        from ..nikke_login.browser import _analyze
+                        _, target = _analyze(shot)
+                        if not target:
+                            raise LoginError("出现人机验证，请改用浏览器助手登录。")
+                        answer = target[0]
+                    try:
+                        await _apply_captcha_answer(page, box, answer)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    await page.wait_for_timeout(3000)
+                    continue
+                await page.wait_for_timeout(1000)
+            raise LoginError("登录超时，请重试或改用浏览器助手。")
         finally:
             await browser.close()
 

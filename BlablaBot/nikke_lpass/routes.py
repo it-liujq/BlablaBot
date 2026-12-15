@@ -7,7 +7,9 @@ pass.levelinfinite.com 后，用助手一键读取 lip_* Cookie 并提交到本�
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
+import secrets
 import time
 
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -86,6 +88,12 @@ PAGE = """<!DOCTYPE html>
     <input id="email" type="email" placeholder="邮箱地址" autocomplete="username">
     <input id="password" type="password" placeholder="密码" autocomplete="current-password">
     <button class="btn" id="password-submit" type="button">登录并绑定</button>
+    <div id="captcha-box" hidden style="margin-top:12px">
+      <img id="captcha-img" alt="人机验证" style="width:100%;border-radius:8px">
+      <input id="captcha-dx" type="range" min="0" max="400" value="0" style="width:100%">
+      <button class="btn ghost" id="captcha-submit" type="button">提交验证</button>
+      <p class="hint">拖动滑块使拼图对齐后点「提交验证」。</p>
+    </div>
   </section>
 
   <div class="status" id="status"></div>
@@ -113,12 +121,23 @@ async function readJson(resp) {
   try { return JSON.parse(text); }
   catch (e) { return { ok: false, msg: "服务端返回了网页而不是数据（网关超时或反代异常），请稍后重试。" }; }
 }
+let captchaId = "";
+function hideCaptcha() { $("captcha-box").hidden = true; }
+function showCaptcha(data) {
+  $("captcha-box").hidden = false;
+  $("captcha-img").src = "data:image/png;base64," + (data.captcha_png || "");
+  $("captcha-dx").max = String(data.captcha_width || 300);
+  captchaId = data.captcha_id || "";
+  setStatus(data.message || "请完成人机验证", "info");
+}
 function onSuccess(data) {
+  hideCaptcha();
   setStatus(data.message || ("绑定成功，账号：" + (data.nickname || "LI PASS 账号")), "ok");
   for (const id of ["cookie-submit", "password-submit"]) $(id).disabled = true;
   clearInterval(pollTimer); pollTimer = null;
 }
 function onFailure(data) {
+  hideCaptcha();
   setStatus(data.msg || data.error || data.message || "绑定失败", "err");
 }
 async function pollStatus() {
@@ -127,6 +146,7 @@ async function pollStatus() {
     const data = await readJson(r);
     if (data.status === "success") { onSuccess(data); return; }
     if (data.status === "failed") { onFailure(data); return; }
+    if (data.status === "captcha") { showCaptcha(data); return; }
     if (data.status === "logging_in") setStatus("正在登录中，请稍候…", "info");
   } catch (e) {}
 }
@@ -160,6 +180,16 @@ $("password-submit").addEventListener("click", async () => {
   const data = await readJson(r);
   if (data.ok) { setStatus("登录进行中，请稍候…", "info"); startPoll(); } else onFailure(data);
 });
+$("captcha-submit").addEventListener("click", async () => {
+  const dx = Number($("captcha-dx").value || 0);
+  const r = await fetch("/nikke/lpass/api/" + TOKEN + "/captcha", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({dx: dx, challenge_id: captchaId})
+  });
+  const data = await readJson(r);
+  if (!data.ok) setStatus(data.msg || "验证码提交失败", "err");
+  else setStatus("已提交验证，等待结果…", "info");
+});
 startPoll();
 </script>
 </body>
@@ -173,6 +203,11 @@ class LoginBody(BaseModel):
 
 class CookieBody(BaseModel):
     cookie: str = ""
+
+
+class CaptchaBody(BaseModel):
+    dx: float = 0
+    challenge_id: str = ""
 
 
 def _bad(msg: str, status: int = 410) -> HTMLResponse:
@@ -270,12 +305,36 @@ async def _complete_binding(token: str, session, cookie) -> None:
 
 
 async def _finish_password_login(token: str, email: str, password: str) -> None:
-    """后台账号密码登录（无头浏览器，不截图）。失败时提示用浏览器助手/Cookie。"""
+    """后台账号密码登录（共享浏览器，验证码回传页面由用户提交）。"""
     session = sessions.get(token)
     if session is None:
         return
+
+    async def on_captcha(challenge: dict):
+        if sessions.get(token) is not session:
+            return None
+        session.captcha_id = secrets.token_urlsafe(12)
+        session.captcha_png = challenge.get("png") or b""
+        session.captcha_size = {"width": int(challenge.get("width") or 0),
+                                "height": int(challenge.get("height") or 0)}
+        session.captcha_kind = str(challenge.get("kind") or "slider")
+        session.captcha_dx = None
+        session.captcha_points = None
+        session.captcha_event.clear()
+        session.status = "captcha"
+        try:
+            await asyncio.wait_for(session.captcha_event.wait(), timeout=300)
+        except asyncio.TimeoutError:
+            session.captcha_png = None
+            session.captcha_id = ""
+            session.status = "logging_in"
+            return None
+        session.status = "logging_in"
+        session.captcha_png = None
+        return session.captcha_dx
+
     try:
-        cookie = await login_with_password(email, password)
+        cookie = await login_with_password(email, password, timeout=600, on_captcha=on_captcha)
     except LoginError as exc:
         session.status = "failed"
         session.error = str(exc)
@@ -322,6 +381,20 @@ async def lpass_login_submit(token: str, payload: LoginBody):
     return JSONResponse({"ok": True, "status": "logging_in"})
 
 
+@app.post("/nikke/lpass/api/{token}/captcha")
+async def lpass_login_captcha(token: str, payload: CaptchaBody):
+    session = sessions.get(token)
+    if session is None or session.mode != "lpass" or session.status != "captcha":
+        return JSONResponse({"ok": False, "msg": "当前不需要验证码"}, status_code=400)
+    if payload.challenge_id and payload.challenge_id != session.captcha_id:
+        return JSONResponse({"ok": False, "msg": "验证码已更新，请使用当前图片"}, status_code=400)
+    if not (0 <= float(payload.dx) <= 500):
+        return JSONResponse({"ok": False, "msg": "验证码位移无效"}, status_code=400)
+    session.captcha_dx = float(payload.dx)
+    session.captcha_event.set()
+    return JSONResponse({"ok": True})
+
+
 def lpass_status_data(token: str) -> dict:
     session = sessions.get(token)
     if session is None or getattr(session, "mode", "") != "lpass":
@@ -337,6 +410,12 @@ def lpass_status_data(token: str) -> dict:
     if session.status == "failed":
         return {"ok": False, "status": "failed", "msg": session.error or "登录失败，请重试。",
                 "error": session.error or "登录失败，请重试。"}
+    if session.status == "captcha":
+        return {"ok": True, "status": "captcha",
+                "message": "请完成人机验证：拖动滑块使拼图对齐后提交。",
+                "captcha_png": base64.b64encode(session.captcha_png or b"").decode(),
+                "captcha_width": int((session.captcha_size or {}).get("width") or 0),
+                "captcha_id": session.captcha_id}
     return {"ok": True, "status": session.status, "message": getattr(session, "error", "") or ""}
 
 

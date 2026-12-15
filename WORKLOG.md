@@ -256,4 +256,11 @@ python -m unittest discover -s tests
   - `lpass_cookie_submit` / `_complete_binding` 增加重新绑定同账号校验：`session.replace_revision` 存在且新 `cookie.openid` 不一致时失败且原绑定保留；
   - `nikke_login/commands.py::_send_login_link`：在各 MessageSegment.text 节点间补 `\n`（explanation、url、pair_code、二维码后、登录方式指引前后），避免「链接...登录方式指引 RKTAY-FNWU」粘连。
 - **验证**：`compileall` / `ruff F821 F822 F823 E9` 通过；31 项单元测试通过；`#LPass重新绑定` 已注册且命令列表无残留参数式文案。
+## 21. LPass 账号密码登录：参考 #bla 账密登录流程（2026-12-15）
 
+- **参考**：上游 1.4.17 `优化账密登录体验`、1.4.18 `尝试修复邮箱登录刷不出验证问题` 的 #bla 账号密码登录做法。
+- **改动**：
+  - `nikke_lpass/auth.py::login_with_password` 重写：改用共享 `nikke_browser.runtime.playwright` 管理器；新增 `on_captcha` 回调、`timeout`（默认 600s）、阶段 `step()` 消息；提交后检测腾讯验证码，截取验证码区域 PNG 交回页面，不再依赖旧的整页截图登录。
+  - 支持 `on_captcha` 返回的滑块 `dx`（调 `_human_drag`）或点选坐标列表；无回调时仍保留 `_analyze` 自动识别兜底；验证码轮次上限 8 次。
+  - `nikke_lpass/routes.py`：`_finish_password_login` 内建立 `on_captcha`：写 `session.captcha_id/png/size/kind`、`status="captcha"`、`captcha_event.wait()`；新增 `CaptchaBody`、`POST /nikke/lpass/api/{token}/captcha`（校验 challenge_id、dx 0~500，`captcha_event.set()`）；`lpass_status_data` 对 `captcha` 返回 `captcha_png(base64)/captcha_width/captcha_id`；页面 `账号密码` 区新增验证码图片 + 滑块 + 提交按钮，轮询 `captcha` 状态展示并 POST `/captcha`。
+- **验证**：`compileall` / `ruff F821 F822 F823 E9` / 31 项 unittest 通过。
