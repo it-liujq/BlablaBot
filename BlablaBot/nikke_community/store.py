@@ -207,8 +207,9 @@ class CommunityStore(Lifecycle):
             row = db.execute("SELECT * FROM accounts WHERE account=?", (account,)).fetchone()
             if not row or row["owner"] != owner or (not row["enabled"] and not manual) or row["paused"] or (row["last_day"] == day and not manual):
                 return False
-            # A global lease also serializes separate service instances/processes.
-            if db.execute("SELECT 1 FROM accounts WHERE lease_until>?", (now,)).fetchone():
+            # Per-account lease: different accounts may run concurrently after the
+            # scheduler concurrency change; same-account duplicate runs stay blocked.
+            if row["lease_until"] > now:
                 return False
             db.execute("UPDATE accounts SET lease=?,lease_until=?,manual_lease=? WHERE account=?", (lease, now + 600, int(manual and not row['enabled']),account))
             return True

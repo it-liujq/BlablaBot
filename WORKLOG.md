@@ -303,3 +303,11 @@ python -m unittest discover -s tests
   - `nikke_lpass/commands.py`：删除 `login_with_password/LoginError` 导入；#LPass绑定 与 #LPass重新绑定 的登录指引删除「方式二：网页账号密码登录」，原方式三顺延为方式二；安全提示去掉「账号密码」。
   - `nikke_help/draw.py`：LPass 帮助节删除「#LPass绑定 邮箱 密码」等条目，保留 #LPass绑定（简洁描述）、#LPass签到、#LPass开启全量签到、#LPass重新绑定、#LPass状态/#LPass解绑 5 条。
 - 验证：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；抽取 PAGE 的 <script> 经 node --check 通过。
+## 28. 修复 #bla 社区签到「未执行2人」误报（2026-12-18，未提交）
+
+- **现象**：新版并发后，群里经常收到「社区自动签到⚠️ 成功5 失败0 未执行2 未绑定1，异常详情：无名/TOG雾散 原因：本轮尚未确认签到成功」；但 #bla我的状态 显示本地凭据可用、自动签到开启正常。
+- **根因**：第26节把 `CommunityService._serial` 改 Semaphore(2)+scheduler gather 后，`CommunityStore.acquire()` 仍保留旧的**全局租约**检查：
+  `if db.execute("SELECT 1 FROM accounts WHERE lease_until>?", (now,)).fetchone(): return False`
+  并发批次第一个账号取得 lease，同批第二个账号 acquire 直接返回 False → `_execute` 返回 `skipped` → service.run 当 cancelled → 通知计入「未执行」；两人一组必然有 1 人被跳过，看起来像随机两人失败（实际未执行，不是 Cookie 过期）。
+- **修复**：`CommunityStore.acquire()` 改按账号自身 `row["lease_until"] > now` 才拒绝（per-account lease）；同一账号重复 acquire 仍为 False（临时测试：acquire a True / acquire b True / acquire a again False）。
+- **验证**：`compileall`/`ruff`/31 unittest 通过。
