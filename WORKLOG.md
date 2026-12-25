@@ -311,3 +311,11 @@ python -m unittest discover -s tests
   并发批次第一个账号取得 lease，同批第二个账号 acquire 直接返回 False → `_execute` 返回 `skipped` → service.run 当 cancelled → 通知计入「未执行」；两人一组必然有 1 人被跳过，看起来像随机两人失败（实际未执行，不是 Cookie 过期）。
 - **修复**：`CommunityStore.acquire()` 改按账号自身 `row["lease_until"] > now` 才拒绝（per-account lease）；同一账号重复 acquire 仍为 False（临时测试：acquire a True / acquire b True / acquire a again False）。
 - **验证**：`compileall`/`ruff`/31 unittest 通过。
+## 29. 合并上游 1.5.01 → 1.5.03（2026-12-25）
+
+- **上游内容**：
+  - 1.5.01 新增仿官方 UI 风格卡片（`templates/nikke_official_v3.css`）+ 社区渲染图空行 BUG 修复；
+  - 1.5.02 修复随机主题没包括新主题的问题；
+  - 1.5.03 修复 nk 资源查询错误触发其它回复问题。
+- **合并处理**：59 个文件覆盖合并（模板/渲染/状态/日历/角色等）；`nikke_help/cache.py` CACHE_VERSION 冲突保留为 `1.5.03:lpass-2rows`（同时保留 LPass 两行布局缓存键）；修复合并中 `nikke_logs/ops.py` 的 `BlablaBotConfig`→`AliceUIDConfig` 误替换；`config_default` 配置键无缺失无重复。
+- **验证**：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；版本 1.5.03。
