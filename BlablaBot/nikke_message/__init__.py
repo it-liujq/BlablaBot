@@ -77,11 +77,40 @@ def _receipt_timeout():
     return configured_timeout()
 
 
+def _text_of(item) -> str | None:
+    if isinstance(item, str):
+        return item
+    if getattr(item, 'type', None) == 'text' and isinstance(getattr(item, 'data', None), str):
+        return item.data
+    return None
+
+
+def _separate_plain_text_segments(payload):
+    """Prevent adjacent text segments from gluing onto one line in plain/DM sends."""
+    if not isinstance(payload, list) or len(payload) < 2:
+        return payload
+    out = []
+    prev_text: str | None = None
+    for item in payload:
+        cur_text = _text_of(item)
+        if cur_text is not None and prev_text is not None:
+            if not prev_text.endswith('\n') and not cur_text.startswith('\n'):
+                sep = '\n\n'
+                if isinstance(item, str):
+                    item = sep + cur_text
+                else:
+                    item = MessageSegment.text(sep + cur_text)
+                cur_text = sep + cur_text
+        out.append(item)
+        prev_text = cur_text
+    return out
+
+
 async def _pending(bot, at_sender, key, message, *, bucket: str = 'text'):
     _pause(key, bucket=bucket)
     label = '含图' if bucket == 'image' else ('登录' if bucket == 'login' else '文本')
     logger.warning(f'[BlablaBot] 转发上传未确认，普通发送原内容一次，暂停本连接{label}转发{PAUSE_SECONDS}秒；迟到成功可能重复，不再重试转发（如持续失败，请尝试重启 NapCat 容器或对应 QQ 客户端）')
-    return await bot.send(_with_restart_hint(message, key), at_sender=at_sender)
+    return await bot.send(_with_restart_hint(_separate_plain_text_segments(message), key), at_sender=at_sender)
 
 
 def display_name(value, fallback):
@@ -184,7 +213,7 @@ async def send_with_forward(bot, ev, message, *, config_key, title=None, at_send
             except Exception as exc:
                 logger.warning(f'[BlablaBot] 转发图片准备失败，保留完整原图普通发送 error_type={type(exc).__name__}（如持续失败，请尝试重启 NapCat 容器或对应 QQ 客户端）')
                 _log_structure(kind, route, 'plain_fallback', message, at_sender=at_sender, skip_reason='prepare_failed')
-                return await bot.send(_with_restart_hint(message, connection), at_sender=at_sender)
+                return await bot.send(_with_restart_hint(_separate_plain_text_segments(message), connection), at_sender=at_sender)
         node = MessageSegment.node(content)
         logger.info(f'[BlablaBot] 转发发送 kind={kind} nodes={len(content)} '
                     f'images={sum(getattr(item, "type", None) == "image" for item in content)} '
@@ -239,6 +268,7 @@ async def send_with_forward(bot, ev, message, *, config_key, title=None, at_send
                 return result  # Other adapters' None / [] is not a failure.
             else:
                 logger.warning('[BlablaBot] 转发返回失败，回退普通消息（如持续失败，请尝试重启 NapCat 容器或对应 QQ 客户端）')
-    _log_structure(kind, route, 'plain_fallback' if skip_reason is None else 'plain', message, at_sender=at_sender, skip_reason=skip_reason)
-    fallback_payload = _with_restart_hint(message, connection) if skip_reason is None else message
+    plain_message = _separate_plain_text_segments(message)
+    _log_structure(kind, route, 'plain_fallback' if skip_reason is None else 'plain', plain_message, at_sender=at_sender, skip_reason=skip_reason)
+    fallback_payload = _with_restart_hint(plain_message, connection) if skip_reason is None else plain_message
     return await bot.send(fallback_payload, at_sender=at_sender)

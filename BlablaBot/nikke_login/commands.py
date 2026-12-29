@@ -115,14 +115,13 @@ async def nikke_login_cmd(bot: Bot, ev: Event):
     url = f"{base_url}/nikke/i/{session.token}"
     pair_code = _pair_code_text(session)
     text = (
-        f"[BlablaBot·账号绑定]\n区服：{REGIONS[area_id].label}\n"
-        f"请在{ttl // 60}分钟内打开下一条链接，登录账号或导入Cookie。\n"
-        f"{url}\n\n"
-        "已安装 BlablaBot 浏览器助手并记住本 Bot 后，可直接复制下方短匹配码快速验证。\n"
-        "仅绑定所选区服，不自动换区。\n"
-        "登录后加密保存Cookie，请勿在聊天中发送密码。\n"
-        "链接与短匹配码仅供本人使用，请勿转发；请不要使用其他人的链接。\n"
-        "如有拼图验证，按页面提示完成。\n" + expiry_notice()
+        f"[BlablaBot·账号绑定]\n"
+        f"区服：{REGIONS[area_id].label}｜有效期：{ttl // 60} 分钟\n\n"
+        f"请打开下方链接登录账号或导入 Cookie（已装浏览器助手可直接复制下方短匹配码）。\n"
+        f"{url}\n"
+        "• 仅绑定所选区服，不自动换区\n"
+        "• 链接与短匹配码仅供本人使用，请勿转发；切勿在聊天中发送密码\n"
+        "• 登录后将加密保存 Cookie；" + expiry_notice()
     )
 
     await _send_login_link(bot, text, url, pair_code=pair_code, ev=ev)
@@ -155,11 +154,16 @@ async def nikke_relogin_cmd(bot: Bot, ev: Event):
     session.mode = "cookie" if AliceUIDConfig.get_config("AliceUID_LoginMode").data == "cookie" else "password"
     url = f"{base_url}/nikke/i/{session.token}"
     pair_code = _pair_code_text(session)
-    method = "导入新Cookie" if AliceUIDConfig.get_config("AliceUID_LoginMode").data == "cookie" else "登录原blablalink账号或导入其Cookie"
-    text = (f"[BlablaBot·重新登录]\n区服：{REGIONS[bind.area_id].label}\n请在{ttl // 60}分钟内打开链接，{method}：\n{url}\n"
-            "已安装 BlablaBot 浏览器助手并记住本 Bot 后，也可直接复制下方短匹配码一键更新。\n"
-            "仅更新本人同账号同区服的Cookie；失败保留原绑定。链接与短匹配码仅供本人使用，请勿转发。\n"
-            "同号更新后将自动尝试延续已开启的自动签到与自动兑换码；收菜提醒需按需重新开启，每日预算不会重置。")
+    method = "导入新 Cookie" if AliceUIDConfig.get_config("AliceUID_LoginMode").data == "cookie" else "登录原账号或导入其 Cookie"
+    text = (
+        f"[BlablaBot·重新登录]\n"
+        f"区服：{REGIONS[bind.area_id].label}｜有效期：{ttl // 60} 分钟\n\n"
+        f"请打开下方链接{method}（已装浏览器助手可直接复制下方短匹配码一键更新）。\n"
+        f"{url}\n"
+        "• 仅更新本人同账号同区服 Cookie，失败保留原绑定\n"
+        "• 链接与短匹配码仅供本人使用，请勿转发\n"
+        "• 成功后自动延续已开启的签到与自动兑换码；收菜提醒需按需重开"
+    )
     await _send_login_link(bot, text, url, pair_code=pair_code, ev=ev)
     asyncio.create_task(_notify_login(bot, ev, session.token))
 
@@ -168,8 +172,17 @@ async def _send_login_link(bot, text, url, *, pair_code="", ev=None):
     from ..nikke_message import send_with_forward
     qr_enabled = bool(AliceUIDConfig.get_config("AliceUID_LoginQRCode").data)
     qr_png = _make_qr_png(url) if qr_enabled else None
-    # URL & pair code are independent nodes for QQ Select All/Copy; no duplicate embedded URL.
-    explanation = "\n".join(line.strip() for line in text.replace(url, "").splitlines() if line.strip())
+    # URL & pair code are independent nodes for QQ Select All/Copy; preserve clean paragraph breaks.
+    raw_lines = [line.strip() for line in text.replace(url, "").splitlines()]
+    cleaned_lines = []
+    for line in raw_lines:
+        if line:
+            cleaned_lines.append(line)
+        elif cleaned_lines and cleaned_lines[-1] != "":
+            cleaned_lines.append("")
+    while cleaned_lines and cleaned_lines[-1] == "":
+        cleaned_lines.pop()
+    explanation = "\n".join(cleaned_lines)
     content = [MessageSegment.text(explanation + "\n"), MessageSegment.text(url + "\n")]
     if pair_code:
         content.append(MessageSegment.text(pair_code + "\n"))

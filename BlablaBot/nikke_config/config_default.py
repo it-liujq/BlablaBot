@@ -92,7 +92,7 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
     ),
     'AliceUID_Proxy': GsStrConfig(
         "浏览器代理",
-        "覆盖网页登录浏览器及登录后的凭证/区服校验请求，支持 http(s)://[user:pass@]host:port 或无认证 socks5://host:port；留空直连。",
+        "覆盖网页登录浏览器及登录后的凭证/区服校验请求，支持 http(s)://[user:pass@]host:port 或无认证 socks5://host:port；留空时自动继承容器 http(s)_proxy / no_proxy 环境变量（未设置则直连）。",
         "",
         secret=True,
     ),
@@ -280,6 +280,11 @@ CONFIG_DEFAULT: Dict[str, GSC] = {
         "兑换结果用转发消息",
         "默认关闭，与查询详情独立。结果仅列逐码状态与统计，报酬在查询详情中查看。开启后，超过600字或12行的结果合并转发，简短回执仍直发。首条显示用途、指挥官、区服和UID，不带@；沿用原回执等待与失败回退。",
         False,
+    ),
+    'AliceUID_CDKAutoFailForward': GsBoolConfig(
+        "自动兑换未完成名单用转发消息",
+        "默认开启。自动兑换结束后，群外仅发简短汇总摘要，未完成/Cookie失效名单按报错原因分组以合并转发发送；关闭或转发不可用时回退普通消息。",
+        True,
     ),
     'AliceUID_ForwardReceiptSeconds': GsIntConfig(
         "转发回执等待秒数",

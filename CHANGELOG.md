@@ -1,6 +1,25 @@
 ﻿# CHANGELOG
 
-当前版本 **1.5.03**。相近小版本按功能阶段归档汇总，保留核心特性、重要修复与升级注意事项。使用说明见 [README](README.md)，架构与开发约定见 [开发文档](DEVELOPMENT.md)；`1.4.22` 及之前的逐版完整历史记录已归档至 [`assets/doc_backup/CHANGELOG_v1.4.22_20261213.md`](assets/doc_backup/CHANGELOG_v1.4.22_20261213.md) 与 [`assets/doc_backup/CHANGELOG_v1.3.09_20261124.md`](assets/doc_backup/CHANGELOG_v1.3.09_20261124.md)。
+当前版本 **1.5.05**。相近小版本按功能阶段归档汇总，保留核心特性、重要修复与升级注意事项。使用说明见 [README](README.md)，架构与开发约定见 [开发文档](DEVELOPMENT.md)；`1.4.22` 及之前的逐版完整历史记录已归档至 [`assets/doc_backup/CHANGELOG_v1.4.22_20261213.md`](assets/doc_backup/CHANGELOG_v1.4.22_20261213.md) 与 [`assets/doc_backup/CHANGELOG_v1.3.09_20261124.md`](assets/doc_backup/CHANGELOG_v1.3.09_20261124.md)。
+
+---
+
+## 1.5.05 · 登录错误码精准反馈与瞬态重试、登录成功自动打开 GitHub、消息排版与自动兑换分组转发（2026-12-28）
+
+- **账号密码登录精准错误码与重试/阻断分层**：对照 Blablalink 官方 `infinite-pass` 错误码表补齐 `_PasswordResponses`（精准区分 `1600/2002` 密码错误、`2001/2200` 账号不存在、`2108` 账号未设置密码、`2123` 操作频繁并立即阻断且脱敏记录 `RET_<code>`）；对 `1003` / 网络抖动 / HTTP 异常等瞬态故障在同页自动退避重提交 1 次，`_validate()` 与 `selected_role()` 瞬态失败自动重试 1 次，并优化顶栏登录框等待与渐进点击超时。
+- **登录成功自动打开项目 GitHub（亮/暗双主题适配）**：登录成功后自动尝试在新标签页打开本项目 GitHub（`https://github.com/dddada123/BlablaBot`，每次成功仅触发一次）；保留原弹窗与「打开 NIKKE 官网」并在弹窗和主成功区同步新增「打开 BlablaBot 项目页 (GitHub)」按钮，完整适配亮色与暗色登录主题。
+- **修复私聊/普通回退消息粘连并精简登录排版**：`nikke_message` 在普通发送/私聊回退时对相邻纯文本段自动补 `\n\n` 隔开（根治登录链接、短匹配码与指引粘在同一行）；同步精简重新登录与首次登录的说明层次。
+- **自动兑换码结果外发摘要 + 按报错原因分组合并转发未完成名单**：新增配置 `AliceUID_CDKAutoFailForward`（默认开启），群外仅发简短汇总摘要，未完成人员按报错原因分组以合并转发发送（全员成功时不发空转发，转发不可用时平滑回退普通分页消息）。
+- **增加兑换码失败自动排查登录状态**：`nikke_cdk/service.py` 在角色核验或增码核验异常时主动通过 `check_login()` 排查 Cookie 是否失效——失效则明确提醒发送 `nk重新登录`，登录正常则输出具体错误码/原因并提醒过一段时间重试。
+
+---
+
+## 1.5.04 · 账号密码登录链路全面加固与容器代理自动桥接（2026-12-27）
+
+- **容器代理环境变量自动桥接**：`nikke_browser/runtime.py` 在 `AliceUID_Proxy` 留空时自动读取容器 `HTTPS_PROXY` / `https_proxy` / `HTTP_PROXY` / `http_proxy` / `ALL_PROXY` 及 `no_proxy` 并显式传入 Playwright `proxy={server, bypass}`，彻底修复 Linux Docker 下 `httpx` 走代理顺畅而 Playwright `chromium_headless_shell` 漏掉小写 `https_proxy` 裸连触发 10 秒 `ERR_CONNECTION_CLOSED` 的问题；日志同步输出脱敏出口标记 `proxy=config/env/direct`。
+- **Linux 容器启动参数与动态真实指纹**：登录浏览器启动显式加入 `--disable-quic`、`--disable-blink-features=AutomationControlled` 及 Linux `--disable-dev-shm-usage`；按实际运行平台与 `browser.version` 动态构造匹配桌面 Chrome UA 并隐藏 `navigator.webdriver`，消除 Linux 容器硬编码旧版 Windows Edge UA 引发的指纹冲突。
+- **首页加载 3 次容错重试与登录框加速**：`_goto_blablalink_home()` 对 `ERR_CONNECTION_CLOSED` / `RESET` / `TIMED_OUT` / `HTTP2` / `QUIC` 瞬断自动退避重试（第 3 次自动卸下路由拦截兜底），`_open_login_modal()` 先等 SPA 顶栏挂载再精准点击。
+- **验证码直交人工防风控升级 & 移动端心跳续接**：存在交互页面回调（`on_captcha`）时直接交由用户手动验证，不再先跑 2 次易触发腾讯风控升级的机器盲拖；登录页新增 `visibilitychange` / `pageshow` 切回立即续心跳。
 
 ---
 

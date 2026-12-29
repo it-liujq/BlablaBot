@@ -10,7 +10,7 @@ from pathlib import Path
 from ..nikke_resource.cache import atomic_write
 
 TTL = 30 * 24 * 60 * 60
-CACHE_VERSION = '1.5.03:lpass-2rows'
+CACHE_VERSION = '1.5.05:lpass-2rows'
 PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 
 

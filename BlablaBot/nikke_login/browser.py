@@ -16,7 +16,10 @@ import asyncio
 import base64
 import json
 import io
+import os
 import random
+import re
+import sys
 import time
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Optional
@@ -510,16 +513,16 @@ async def _wait_official(ctx, page, deadline, on_captcha, ready):
         dx = None
         slider_x = 34.0
         slider_y = box["height"] * 0.815
-        if auto and auto_fails < 2:
-            dx, sx, sy = auto
-            slider_x, slider_y = sx, sy
-        elif on_captcha is not None:
+        if on_captcha is not None:
             manual = await on_captcha(challenge)
             if manual is not None:
                 dx = manual
                 if challenge.slider:
                     slider_x = challenge.slider["cx"]
                     slider_y = challenge.slider["cy"]
+        elif auto and auto_fails < 2:
+            dx, sx, sy = auto
+            slider_x, slider_y = sx, sy
         if dx is None:
             # 刷新拼图再试
             try:
@@ -592,11 +595,25 @@ def _should_abort_login_request(url: str, resource_type: str) -> bool:
 class _PasswordResponses:
     """Keep only response status/ret or network failure, never account, password, token or raw body."""
 
+    _WRONG_CRED_CODES = frozenset({1600, 2002, 2004, 2005, 2011, 2012, 2100, 2101})
+    _NO_ACCOUNT_CODES = frozenset({2001, 2200})
+    _RATE_LIMIT_CODES = frozenset({2015, 2020, 2107, 2123})
+    _RETRYABLE_CODES = frozenset({1003})
+
     def __init__(self, page):
         self.page = page
         self.error = ""
+        self.retryable = False
+        self.last_ret: int | None = None
+        self.resolved = False
         page.on("response", self.observe)
         page.on("requestfailed", self.observe_failed)
+
+    def reset(self) -> None:
+        self.error = ""
+        self.retryable = False
+        self.last_ret = None
+        self.resolved = False
 
     @staticmethod
     def _is_login_api(raw_url: str) -> bool:
@@ -609,6 +626,14 @@ class _PasswordResponses:
             and u.path != "/account/loginwithcode"
         )
 
+    @staticmethod
+    def _log_ret(tag: str) -> None:
+        try:
+            from ..nikke_browser.runtime import diagnostic
+            diagnostic("账号登录", "提交登录", tag)
+        except Exception:
+            pass
+
     async def observe(self, response):
         if not self._is_login_api(response.url):
             return
@@ -616,21 +641,43 @@ class _PasswordResponses:
             data = await response.json()
             ret = data.get("ret")
             if type(ret) is not int or response.status != 200:
+                self.retryable = True
                 self.error = "官网登录响应异常，请稍后重试"
-            elif ret in (0, 2170):
+                self._log_ret(f"HTTP_{response.status}")
                 return
-            elif ret in (2004, 2005, 2011, 2012, 2100, 2101):
-                self.error = "账号或密码错误，请检查后重试"
-            elif ret in (2015, 2020, 2107):
-                self.error = "登录尝试过于频繁或账号受限，请稍后再试"
+            self.last_ret = ret
+            if ret in (0, 2170):
+                self.resolved = True
+                return
+            self._log_ret(f"RET_{ret}")
+            if ret in self._WRONG_CRED_CODES:
+                self.retryable = False
+                self.error = "账号或密码错误，请核对后在原页面重新输入（请确认填写的是 Level Infinite Pass 密码）"
+            elif ret in self._NO_ACCOUNT_CODES:
+                self.retryable = False
+                self.error = "该邮箱未注册 Level Infinite Pass 账号，请检查邮箱拼写后重试"
+            elif ret == 2108:
+                self.retryable = False
+                self.error = "该账号尚未设置密码（可能由第三方或验证码登录创建），请改用「导入Cookie / 浏览器助手」或先在官网设置密码"
+            elif ret in self._RATE_LIMIT_CODES:
+                self.retryable = False
+                self.error = "登录尝试过于频繁或账号暂时受限，请稍后再试或改用导入Cookie"
+            elif ret in self._RETRYABLE_CODES:
+                self.retryable = True
+                self.error = "官网登录服务暂时超时，请稍后重试"
             else:
-                self.error = "官网账号登录失败，请检查输入或稍后重试"
+                self.retryable = False
+                self.error = f"官网账号登录失败（错误码 {ret}），请检查账号密码或改用导入Cookie"
         except Exception:
+            self.retryable = True
             self.error = "官网登录响应异常，请稍后重试"
+            self._log_ret("INVALID_JSON")
 
     async def observe_failed(self, request):
         if self._is_login_api(request.url):
+            self.retryable = True
             self.error = "官网登录请求连接失败，请检查容器网络或代理设置后重试"
+            self._log_ret("REQUEST_FAILED")
 
     def check(self):
         if self.error:
@@ -647,6 +694,95 @@ class _PasswordResponses:
             pass
 
 
+_TRANSIENT_GOTO_REASONS = frozenset({
+    "ERR_CONNECTION_CLOSED",
+    "ERR_CONNECTION_RESET",
+    "ERR_CONNECTION_TIMED_OUT",
+    "ERR_TIMED_OUT",
+    "ERR_HTTP2_PROTOCOL_ERROR",
+    "ERR_QUIC_PROTOCOL_ERROR",
+    "ERR_NETWORK_CHANGED",
+    "ERR_ABORTED",
+})
+_UA_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+
+
+def _login_browser_args() -> list[str]:
+    args = [
+        "--disable-quic",
+        "--disable-blink-features=AutomationControlled",
+        "--no-first-run",
+        "--no-default-browser-check",
+    ]
+    if sys.platform.startswith("linux"):
+        args.append("--disable-dev-shm-usage")
+    return args
+
+
+def _context_user_agent(browser) -> str:
+    raw_ver = str(getattr(browser, "version", "") or "").strip()
+    if not _UA_VERSION_RE.fullmatch(raw_ver):
+        return DEFAULT_UA
+    if sys.platform == "win32":
+        plat = "Windows NT 10.0; Win64; x64"
+    elif sys.platform == "darwin":
+        plat = "Macintosh; Intel Mac OS X 10_15_7"
+    else:
+        plat = "X11; Linux x86_64"
+    return (
+        f"Mozilla/5.0 ({plat}) AppleWebKit/537.36 "
+        f"(KHTML, like Gecko) Chrome/{raw_ver} Safari/537.36"
+    )
+
+
+def _proxy_mode_tag(proxy: str) -> str:
+    if (proxy or "").strip():
+        return "proxy=config"
+    if any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")):
+        return "proxy=env"
+    return "proxy=direct"
+
+
+def _transient_goto_reason(exc: Exception) -> str:
+    from ..nikke_browser.runtime import page_reason
+    if isinstance(exc, TimeoutError) or type(exc).__name__ == "TimeoutError":
+        return "TIMEOUT"
+    reason = page_reason(str(exc))
+    return reason if reason in _TRANSIENT_GOTO_REASONS else ""
+
+
+async def _goto_blablalink_home(page, deadline: float, *, route_active: bool, filter_route) -> bool:
+    from ..nikke_browser.runtime import diagnostic
+
+    url = "https://www.blablalink.com/"
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        remaining_ms = int((deadline - time.monotonic()) * 1000)
+        if remaining_ms <= 2000:
+            raise LoginTimeout("登录超时")
+        # Attempt 3 drops route filtering in case route interception conflicted with a CDN/proxy edge.
+        if attempt == max_attempts and route_active and filter_route is not None:
+            try:
+                await page.unroute("**/*", filter_route)
+            except Exception:
+                pass
+            route_active = False
+        per_attempt_ms = min(25000 if attempt < max_attempts else 30000, remaining_ms)
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=per_attempt_ms)
+            return route_active
+        except Exception as exc:
+            reason = _transient_goto_reason(exc)
+            if not reason or attempt >= max_attempts:
+                raise
+            diagnostic("账号登录", "首页加载", f"RETRY_{attempt}_{reason}")
+            backoff = 1.0 if attempt == 1 else 2.0
+            if time.monotonic() + backoff >= deadline:
+                raise
+            await asyncio.sleep(backoff)
+    return route_active
+
+
 async def _dismiss_cookie_banner(page) -> None:
     try:
         btn = page.locator("#onetrust-accept-btn-handler")
@@ -659,10 +795,24 @@ async def _dismiss_cookie_banner(page) -> None:
 async def _click_header_login_trigger(page) -> None:
     try:
         coords = await page.evaluate("""() => {
-            const imgs = [...document.querySelectorAll('header img, nav img, [class*="rounded-full"] img')];
+            const visible = (el) => {
+                const r = el.getBoundingClientRect();
+                const cs = window.getComputedStyle(el);
+                return r.width >= 20 && r.height >= 20 && cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity || '1') > 0;
+            };
+            const imgs = [...document.querySelectorAll('header img, nav img, [class*="rounded-full"] img, [class*="avatar"] img')];
             for (const img of imgs) {
                 const r = img.getBoundingClientRect();
-                if (r.width >= 24 && r.height >= 24 && r.x >= 900 && r.y >= 0 && r.y <= 140) {
+                if (visible(img) && r.width >= 24 && r.height >= 24 && r.x >= 860 && r.y >= 0 && r.y <= 150) {
+                    return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+                }
+            }
+            const btns = [...document.querySelectorAll('header button, nav button, header a, nav a, [class*="header"] button, [class*="user"]')];
+            for (const btn of btns) {
+                const text = (btn.innerText || btn.textContent || '').trim();
+                const r = btn.getBoundingClientRect();
+                if (visible(btn) && r.x >= 840 && r.y >= 0 && r.y <= 150
+                    && /^(登入|登录|Log\\s*in|Sign\\s*in)$/i.test(text)) {
                     return {x: r.x + r.width / 2, y: r.y + r.height / 2};
                 }
             }
@@ -676,8 +826,31 @@ async def _click_header_login_trigger(page) -> None:
     await page.mouse.click(1283, 51)
 
 
+async def _wait_home_ready(page, deadline: float) -> None:
+    remaining_ms = int((deadline - time.monotonic()) * 1000)
+    if remaining_ms <= 1000:
+        return
+    try:
+        await page.wait_for_function(
+            """() => {
+                if (document.querySelector('#loginPwdForm_account')) return true;
+                const els = document.querySelectorAll('header img, nav img, [class*="rounded-full"] img, [class*="avatar"] img, header button, nav button');
+                for (const el of els) {
+                    const r = el.getBoundingClientRect();
+                    if (r.width >= 24 && r.height >= 20 && r.x >= 840 && r.y >= 0 && r.y <= 150) return true;
+                }
+                return false;
+            }""",
+            timeout=min(8000, remaining_ms),
+        )
+    except Exception:
+        pass
+
+
 async def _open_login_modal(page, deadline: float) -> None:
-    for attempt in range(3):
+    await _wait_home_ready(page, deadline)
+    wait_budget_ms = (3500, 5000, 7000)
+    for attempt, wait_ms in enumerate(wait_budget_ms):
         if time.monotonic() > deadline:
             raise LoginTimeout("登录超时")
         try:
@@ -689,12 +862,70 @@ async def _open_login_modal(page, deadline: float) -> None:
         await _click_header_login_trigger(page)
         remaining_ms = max(1500, int((deadline - time.monotonic()) * 1000))
         try:
-            await page.wait_for_selector("#loginPwdForm_account", timeout=min(7000, remaining_ms))
+            await page.wait_for_selector("#loginPwdForm_account", timeout=min(wait_ms, remaining_ms))
             return
         except Exception:
-            if attempt == 2:
+            if attempt == len(wait_budget_ms) - 1:
                 raise
-            await page.wait_for_timeout(500)
+            await page.wait_for_timeout(450)
+
+
+async def _click_password_submit(page) -> None:
+    submit_btn = page.locator('#loginPwdForm button[type="submit"]')
+    if await submit_btn.count() > 0:
+        await submit_btn.first.click()
+    else:
+        await page.get_by_text("登入", exact=True).first.click()
+
+
+async def _submit_password_with_retry(page, pwd_feedback: _PasswordResponses, deadline: float) -> None:
+    """Click submit and retry once automatically on transient network/timeout errors.
+
+    Deterministic errors (wrong password, unknown account, password not set, rate limit)
+    fail fast without re-submitting credentials.
+    """
+    from ..nikke_browser.runtime import diagnostic
+
+    for attempt in range(2):
+        await _click_password_submit(page)
+        probe_until = min(deadline, time.monotonic() + 3.5)
+        while time.monotonic() < probe_until:
+            if pwd_feedback.resolved:
+                return
+            if pwd_feedback.error:
+                if pwd_feedback.retryable and attempt == 0 and time.monotonic() + 2.0 < deadline:
+                    diagnostic("账号登录", "提交登录", "RETRY_SUBMIT")
+                    pwd_feedback.reset()
+                    await asyncio.sleep(1.5)
+                    break
+                pwd_feedback.check()
+            if await _read_storage(page):
+                return
+            await asyncio.sleep(0.2)
+        else:
+            return
+
+
+async def _validate_with_retry(cookie: str, *, proxy: str = "") -> bool:
+    for attempt in range(2):
+        ok = await (_validate(cookie, proxy=proxy) if proxy else _validate(cookie))
+        if ok:
+            return True
+        if attempt == 0:
+            await asyncio.sleep(1.0)
+    return False
+
+
+async def _selected_role_with_retry(cred: Credentials, area_id: int, *, proxy: str = ""):
+    for attempt in range(2):
+        try:
+            return await (selected_role(cred, area_id, proxy=proxy) if proxy else selected_role(cred, area_id))
+        except ValueError:
+            raise
+        except Exception:
+            if attempt == 1:
+                raise
+            await asyncio.sleep(1.0)
 
 
 async def login(
@@ -721,10 +952,10 @@ async def login(
     stage = "浏览器启动"
     stage_at = time.monotonic()
 
-    def enter(next_stage: str) -> None:
+    def enter(next_stage: str, *, detail: str = "") -> None:
         nonlocal stage, stage_at
         now = time.monotonic()
-        diagnostic("账号登录", stage, "OK", elapsed_ms=int((now - stage_at) * 1000))
+        diagnostic("账号登录", stage, "OK", elapsed_ms=int((now - stage_at) * 1000), detail=detail)
         stage = next_stage
         stage_at = now
         diagnostic("账号登录", next_stage)
@@ -732,7 +963,13 @@ async def login(
     diagnostic("账号登录", stage)
     deadline = time.monotonic() + timeout
     async with playwright(error_type=LoginError, operation="账号登录", stage_getter=lambda: stage) as p:
-        browser = await manager.launch(p, channel=channel, headless=headless, proxy=proxy)
+        browser = await manager.launch(
+            p,
+            channel=channel,
+            headless=headless,
+            proxy=proxy,
+            args=_login_browser_args(),
+        )
 
         ctx = None
         email_feedback = None
@@ -741,9 +978,15 @@ async def login(
             ctx = await browser.new_context(
                 viewport={"width": 1440, "height": 900},
                 locale="zh-TW",
-                user_agent=DEFAULT_UA,
+                user_agent=_context_user_agent(browser),
                 timezone_id="Asia/Taipei",
             )
+            try:
+                await ctx.add_init_script(
+                    "Object.defineProperty(navigator, 'webdriver', { get: () => undefined });"
+                )
+            except Exception:
+                pass
             page = await ctx.new_page()
 
             async def _filter_route(route):
@@ -759,11 +1002,12 @@ async def login(
             except Exception:
                 route_active = False
 
-            enter("首页加载")
-            await page.goto(
-                "https://www.blablalink.com/",
-                wait_until="domcontentloaded",
-                timeout=45000,
+            enter("首页加载", detail=_proxy_mode_tag(proxy))
+            route_active = await _goto_blablalink_home(
+                page,
+                deadline,
+                route_active=route_active,
+                filter_route=_filter_route,
             )
 
             enter("打开登录框")
@@ -778,10 +1022,11 @@ async def login(
                 except Exception:
                     pass
                 route_active = False
-                await page.goto(
-                    "https://www.blablalink.com/",
-                    wait_until="domcontentloaded",
-                    timeout=45000,
+                await _goto_blablalink_home(
+                    page,
+                    deadline,
+                    route_active=False,
+                    filter_route=None,
                 )
                 await _open_login_modal(page, deadline)
 
@@ -803,16 +1048,14 @@ async def login(
                 await page.fill("#loginPwdForm_password", password)
                 pwd_feedback = _PasswordResponses(page)
                 enter("提交登录")
-                submit_btn = page.locator('#loginPwdForm button[type="submit"]')
-                if await submit_btn.count() > 0:
-                    await submit_btn.first.click()
-                else:
-                    await page.get_by_text("登入", exact=True).first.click()
-                account = password = ""
                 try:
-                    await page.fill("#loginPwdForm_password", "", timeout=1500)
-                except Exception:
-                    pass
+                    await _submit_password_with_retry(page, pwd_feedback, deadline)
+                finally:
+                    account = password = ""
+                    try:
+                        await page.fill("#loginPwdForm_password", "", timeout=1500)
+                    except Exception:
+                        pass
 
             enter("等待验证")
             async def authenticated():
@@ -834,16 +1077,14 @@ async def login(
 
             enter("校验Cookie")
             cookie = build_cookie(openid, token, channel_id)
-            valid = await (_validate(cookie, proxy=proxy) if proxy else _validate(cookie))
+            valid = await _validate_with_retry(cookie, proxy=proxy)
             if not valid:
                 raise LoginError("Cookie 校验失败，请重试")
 
             enter("读取区服角色")
             cred = Credentials(openid, token, channel_id, expire_at=expire_at)
             try:
-                region, role = await (
-                    selected_role(cred, area_id, proxy=proxy) if proxy else selected_role(cred, area_id)
-                )
+                region, role = await _selected_role_with_retry(cred, area_id, proxy=proxy)
             except ValueError as exc:
                 raise LoginError(str(exc)) from None
 

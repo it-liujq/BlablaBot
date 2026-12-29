@@ -362,3 +362,25 @@ async def lpass_ext_cookie_submit(session, cookie_text: str) -> JSONResponse:
         if d.get("status") == "success":
             return JSONResponse({"ok": True, "token": session.token, "generation": session.generation})
     return result
+
+
+class LPassValidateBody(BaseModel):
+    cookie: str = ""
+
+
+@app.post("/nikke/api/ext/lpass/validate")
+async def lpass_ext_validate(payload: LPassValidateBody):
+    """Cookie 助手用：验证本地读到的 LIP Cookie 是否仍被服务端认可（防止已掉线仍显示已登录）。"""
+    cookie = parse_cookie(payload.cookie or "")
+    if cookie is None:
+        return JSONResponse({"ok": True, "valid": False, "reason": "缺少 lip_openid / lip_token"})
+    if cookie.expired:
+        return JSONResponse({"ok": True, "valid": False, "reason": "登录态已过期"})
+    try:
+        summary = await verify(cookie)
+        return JSONResponse({"ok": True, "valid": True, "nickname": summary.get("nickname") or "",
+                             "points": summary.get("points", 0)})
+    except LPassAuthError:
+        return JSONResponse({"ok": True, "valid": False, "reason": "登录态已失效，请重新登录"})
+    except LPassError as exc:
+        return JSONResponse({"ok": True, "valid": None, "reason": str(exc)})

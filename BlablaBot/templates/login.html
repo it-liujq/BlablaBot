@@ -98,6 +98,11 @@
   dialog{color:#fff;background:#121623;border:1px solid #485068;border-radius:16px;padding:28px;max-width:min(400px,90vw);text-align:center}
   dialog::backdrop{background:rgba(0,0,0,.65)}
   .official{display:flex;align-items:center;justify-content:center;text-decoration:none}
+  .github-link{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.22);color:#fff}
+  .github-link:hover{background:rgba(232,70,124,.20);border-color:rgba(232,70,124,.55);color:#fff}
+  .github-link svg{width:15px;height:15px;flex-shrink:0;fill:currentColor}
+  .success-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+  .success-actions .btn{margin-top:0}
   .success .big{font-size:30px;margin-bottom:8px;color:#7fe0b8}
   .success h2{font-size:18px;margin:0 0 6px;font-weight:600}
   .success p{font-size:12.5px;color:var(--muted);margin:0;line-height:1.7}
@@ -259,6 +264,28 @@
     box-shadow:0 20px 50px rgba(20,38,68,.20);
   }
   body.theme-light dialog::backdrop{background:rgba(15,28,48,.42)}
+  body.theme-light #success-dialog p{color:#4D627C}
+  body.theme-light .github-link{
+    background:rgba(22,35,54,.06);
+    border:1px solid rgba(25,50,82,.18);
+    color:#162336;
+    box-shadow:none;
+  }
+  body.theme-light .github-link:hover{
+    background:rgba(232,70,124,.10);
+    border-color:rgba(232,70,124,.45);
+    color:#b82558;
+  }
+  body.theme-light #success-dialog .btn.ghost:not(.github-link){
+    background:rgba(25,50,82,.05);
+    border-color:rgba(25,50,82,.16);
+    color:#1C2E45;
+  }
+  body.theme-light #success-dialog .btn.ghost:not(.github-link):hover{
+    background:rgba(232,70,124,.08);
+    border-color:rgba(232,70,124,.42);
+    color:#b82558;
+  }
   body.theme-light .foot{color:#5E738E}
   @media (max-width:760px){
     body.theme-light::before{background:rgba(244,248,255,.45)}
@@ -358,6 +385,10 @@
     <p id="success-meta"></p>
     <p id="success-expiry"></p>
     <p style="margin-top:10px">回到聊天窗口，发送 <b>{{COMMAND_PREFIX}}我的账号</b> 查看绑定。</p>
+    <div class="success-actions">
+      <a class="btn ghost github-link" id="success-github" href="https://github.com/dddada123/BlablaBot" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>打开 BlablaBot 项目页 (GitHub) ↗</a>
+      <a class="btn ghost official" id="success-official" href="https://nikke-en.com/" target="_blank" rel="noopener noreferrer">打开 NIKKE 官网</a>
+    </div>
   </div>
 
   <div class="hint">
@@ -396,14 +427,16 @@
   <h2 id="dialog-title">绑定成功</h2>
   <p id="dialog-meta"></p>
   <p id="dialog-expiry"></p>
-  <p>已保存绑定。你可以留在本页查看结果，或回聊天发送 {{COMMAND_PREFIX}}我的账号。</p>
+  <p>已保存绑定。已尝试在新标签页打开 BlablaBot 项目主页，你也可以留在本页或前往官网。</p>
   <button class="btn" id="stay" type="button">留在本页</button>
+  <a class="btn ghost github-link" id="dialog-github" href="https://github.com/dddada123/BlablaBot" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>打开 BlablaBot 项目页 (GitHub) ↗</a>
   <a class="btn ghost official" href="https://nikke-en.com/" target="_blank" rel="noopener noreferrer">打开 NIKKE 官网</a>
 </dialog>
 <script>
 const TOKEN = "{{TOKEN}}";
 const PAIR_CODE = "{{PAIR_CODE}}";
 const LOGIN_MODE = "{{MODE}}";
+const PROJECT_GITHUB_URL = "https://github.com/dddada123/BlablaBot";
 const EMAIL_LOGIN_AVAILABLE = {{EMAIL_LOGIN_AVAILABLE}};
 const HELPER_PRIMARY_MODE = "{{HELPER_PRIMARY_MODE}}";
 const HELPER_PRIMARY_URL = "{{HELPER_PRIMARY_URL}}";
@@ -929,6 +962,7 @@ async function poll() {
       $("dialog-title").textContent = r.relogin ? "重新登录成功" : "绑定成功";
       $("dialog-expiry").textContent = r.expiry_hint || "";
       if (typeof $("success-dialog").showModal === "function") $("success-dialog").showModal();
+      try { window.open(PROJECT_GITHUB_URL, "_blank", "noopener,noreferrer"); } catch (_) {}
     }
     return;
   }
@@ -985,6 +1019,15 @@ async function poll() {
 
 showMode("password");
 setModeButtonsDisabled(false);
+
+function resumeHeartbeat() {
+  if (["sending_code", "awaiting_code", "logging_in", "captcha"].includes(activeStatus)) {
+    if (timer) { clearTimeout(timer); timer = null; }
+    poll();
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeHeartbeat(); });
+window.addEventListener("pageshow", () => { resumeHeartbeat(); });
 
 poll();
 </script>

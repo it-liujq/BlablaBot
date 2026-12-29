@@ -74,9 +74,10 @@ class AutoStore:
 
 class Automatic:
     def __init__(self, commands, *, config, bindings, permitted, notify, masters=lambda: (),
-                 sleep=asyncio.sleep, interval=lambda: 3, background_event=None):
+                 sleep=asyncio.sleep, interval=lambda: 3, background_event=None, notify_failures=None):
         self.commands, self.config, self.bindings = commands, config, bindings
         self.permitted, self.notify, self.masters = permitted, notify, masters
+        self.notify_failures = notify_failures
         self.store = AutoStore(commands.redemptions.store)
         self.lock = asyncio.Lock()
         self.sleep, self.interval = sleep, interval
@@ -288,16 +289,19 @@ class Automatic:
                     continue
                 from ..nikke_message.persona import cdk_auto_group_summary
                 bad = [(row, state) for row, state in results if state != 'ok']
-                text = cdk_auto_group_summary(len(results), len(bad), only_user=only_user is not None)
+                summary = cdk_auto_group_summary(len(results), len(bad), only_user=only_user is not None)
                 if abort:
-                    text += '\n' + abort
-                for row, state in bad:
-                    name = ' '.join(clean(str(getattr(row, 'nickname', '') or row.user_id), 60).split())
-                    reason = ('COOKIE可能已失效，请重新登录' if state == 'cookie' else
-                              '兑换失败，COOKIE可能已失效，请检查登录状态及兑换条件' if state == 'failed' else
-                              '结果未确认，请稍后核对' if state == 'uncertain' else '开关、权限、绑定或兑换条件变化，未完成')
-                    text += f'\n{name}（{row.user_id}）：{reason}'
-                await self.safe_notify(groups[target], target[2], text)
+                    summary += '\n' + abort
+                failure_nodes = _build_failure_group_nodes(bad, prefix=self.commands.prefix())
+                if self.notify_failures is not None:
+                    await self.safe_notify(groups[target], target[2], summary)
+                    if failure_nodes:
+                        await self.safe_notify_failures(groups[target], target[2], failure_nodes)
+                else:
+                    text = summary
+                    if failure_nodes:
+                        text += '\n' + '\n\n'.join(failure_nodes[1:])
+                    await self.safe_notify(groups[target], target[2], text)
             return abort
 
     async def safe_notify(self, source, group, text):
@@ -307,3 +311,44 @@ class Automatic:
         except Exception:
             import logging
             logging.getLogger(__name__).warning('BlablaBot automatic CDK notice delivery unconfirmed')
+
+    async def safe_notify_failures(self, source, group, nodes):
+        try:
+            await self.notify_failures(source, group, nodes)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning('BlablaBot automatic CDK failure list delivery unconfirmed')
+
+
+_FAILURE_REASON_ORDER = (
+    ('cookie', 'COOKIE可能已失效，请重新登录'),
+    ('failed', '兑换失败，COOKIE可能已失效，请检查登录状态及兑换条件'),
+    ('uncertain', '结果未确认，请稍后核对'),
+    ('stopped', '开关、权限、绑定或兑换条件变化，未完成'),
+)
+
+
+def _build_failure_group_nodes(bad, *, prefix: str = 'nk', chunk_size: int = 25) -> list[str]:
+    """Group unfinished auto-CDK users by failure reason into clean forward nodes."""
+    if not bad:
+        return []
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for row, state in bad:
+        name = ' '.join(clean(str(getattr(row, 'nickname', '') or row.user_id), 60).split())
+        key = state if state in ('cookie', 'failed', 'uncertain') else 'stopped'
+        grouped[key].append(f'{name}（{row.user_id}）')
+    nodes = [
+        f'[BlablaBot·自动兑换未完成名单]\n'
+        f'共 {len(bad)} 人未完成，以下按原因分组列出（Cookie 失效请发送 {prefix}重新登录）：'
+    ]
+    for state, reason in _FAILURE_REASON_ORDER:
+        members = grouped.get(state)
+        if not members:
+            continue
+        total = len(members)
+        for offset in range(0, total, chunk_size):
+            chunk = members[offset:offset + chunk_size]
+            suffix = f'（{offset + 1}~{offset + len(chunk)}/{total}）' if total > chunk_size else f'（{total}人）'
+            body = '\n'.join(f'• {item}' for item in chunk)
+            nodes.append(f'【{reason}】{suffix}\n{body}')
+    return nodes

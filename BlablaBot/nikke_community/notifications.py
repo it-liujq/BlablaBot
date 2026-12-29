@@ -101,10 +101,11 @@ def summarize(service, rows, route, day, processed, *, allowed=lambda _:True, in
             return None
         reason=''
         if receipt['confirmed']:
-            counts['成功']+=1
             if state.get('paused') or (result and result['reason']):
                 counts['后续任务暂停']+=1
-                reason='签到已成功；后续任务：'+(state.get('paused') or result['reason'])
+                reason=(state.get('paused') or result['reason'])
+            else:
+                counts['成功']+=1
         elif result and result['status']=='failed':
             label='未确认' if receipt.get('uncertain') or result['category'] in ('unconfirmed','schema') else '失败'
             counts[label]+=1
@@ -137,7 +138,7 @@ def summarize(service, rows, route, day, processed, *, allowed=lambda _:True, in
 
 def message(counts, day, now, *, style=None):
     from ..nikke_message.persona import community_group_summary_header
-    complete = not any(counts[k] for k in ('失败','未确认','暂停','未执行'))
+    complete = not any(counts[k] for k in ('失败','未确认','暂停','未执行','后续任务暂停'))
     today = cycle_day(now) == day
     text = community_group_summary_header(counts, day, today, complete, style=style)
     extra = '，'.join(f'{label}{counts[label]}人' for label in ('未确认','暂停','未执行','未绑定','权限受限','绑定冲突','后续任务暂停') if counts[label])

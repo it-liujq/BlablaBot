@@ -319,3 +319,15 @@ python -m unittest discover -s tests
   - 1.5.03 修复 nk 资源查询错误触发其它回复问题。
 - **合并处理**：59 个文件覆盖合并（模板/渲染/状态/日历/角色等）；`nikke_help/cache.py` CACHE_VERSION 冲突保留为 `1.5.03:lpass-2rows`（同时保留 LPass 两行布局缓存键）；修复合并中 `nikke_logs/ops.py` 的 `BlablaBotConfig`→`AliceUIDConfig` 误替换；`config_default` 配置键无缺失无重复。
 - **验证**：compileall / ruff F821 F822 F823 E9 / 31 unittest 通过；版本 1.5.03。
+## 30. 合并上游 1.5.04 → 1.5.05（2026-12-29）
+
+- **1.5.04 登录链路加固**：Playwright 自动桥接容器 HTTPS_PROXY/HTTP_PROXY/ALL_PROXY/no_proxy；Linux 启动参数 --disable-quic/--disable-blink-features=AutomationControlled/--disable-dev-shm-usage；按平台与浏览器版本动态生成 UA（隐藏 navigator.webdriver）；首页加载 3 次退避重试；登录框等待加速；存在 on_captcha 时直接交人工验证（不再盲拖触发风控升级）；visibilitychange/pageshow 心跳续接。
+- **1.5.05**：账号密码登录错误码精准化（1600/2002/2001/2108/2123 等）+ 瞬态重试；登录成功自动打开项目 GitHub；私聊/普通回退文本相邻段自动补 \n\n；CDK 失败转发与登录态排查。
+- **合并**：15 文件覆盖；冲突 `nikke_cdk/runtime.py`、`nikke_login/commands.py` 取上游新逻辑并恢复我们新增的换行分隔；`nikke_help/cache.py` 保留 `1.5.05:lpass-2rows`；`BlablaBotConfig`→`AliceUIDConfig` 修正。
+- **验证**：compileall / ruff / 31 unittest 通过。
+## 31. 修复 Cookie 助手 LIPASS 登录态检测 / LPass 4 条合并转发 / 社区签到人数（2026-12-29）
+
+- **Cookie 助手 LIPASS 假在线**：此前只判断本地有 lip_openid/lip_token cookie 且 expirationDate 未过，服务端已失效仍显示“已检测到登录态”。新增服务端 `POST /nikke/api/ext/lpass/validate`（`parse_cookie`→`verify()` 真实调 LPoints 接口，返回 valid true/false/null 未知），并加入扩展 CORS 白名单；popup `refreshCookieState` 检测到 LIP cookie 后调用该接口：`valid:false` 显示「LEVEL INFINITE PASS 登录态已失效，请重新登录」并把 ready 置 false；同时 readWhitelistedLpassCookies 增加 `lip_expire_time` 过期判断；重新打包 blabot-cookie-helper.zip。
+- **#LPass绑定 群回复改合并转发**：新增 `_send_lpass_login_link`：按 #bla 登录格式 4 条 MessageSegment 节点（说明 / 链接 / 短匹配码 / 登录方式指引）调用 send_with_forward(config_key='AliceUID_LoginForward')；`#LPass绑定` 与 `#LPass重新绑定` 均改用该函数；文本不再混在一条里。
+- **#bla 社区签到人数/失败提示**：`notifications.summarize` 中 receipt confirmed 但 `state.paused` 或 `result.reason` 的人原被同时计入「成功」与「后续任务暂停」→ 改为只计「后续任务暂停」，不再计「成功」；`complete` 判断加入「后续任务暂停」→ 有后续暂停时显示 ⚠️ 而非 ✅；详情原因去掉“签到已成功；后续任务：”前缀，直接显示真实错误（如 社区业务异常（错误码1200022）/连接未建立，签到请求未发出）。
+- **验证**：compileall/ruff/31 unittest/node --check 通过。

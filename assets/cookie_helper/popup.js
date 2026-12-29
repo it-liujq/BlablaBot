@@ -194,8 +194,23 @@ async function readWhitelistedLpassCookies() {
   if (!picked.has("lip_openid") || !picked.has("lip_token")) {
     return { ready: false, count: picked.size, text: "" };
   }
+  const expRaw = picked.get("lip_expire_time");
+  if (expRaw) {
+    let expNum = Number(expRaw.value);
+    if (Number.isFinite(expNum) && expNum > 1e12) expNum = Math.floor(expNum / 1000);
+    if (expNum > 0 && expNum <= nowSec) return { ready: false, count: picked.size, text: "" };
+  }
   return { ready: true, count: picked.size,
            text: Array.from(picked.values()).map(e => `${e.name}=${e.value}`).join("; ") + ";" };
+}
+
+async function validateLpassLogin(origin, cookieText) {
+  try {
+    const res = await postJson(`${origin}/nikke/api/ext/lpass/validate`, { cookie: cookieText });
+    const d = res && res.data;
+    if (d && d.ok && (d.valid === true || d.valid === false)) return d.valid;
+  } catch (_) {}
+  return null;
 }
 
 async function refreshCookieState() {
@@ -208,9 +223,16 @@ async function refreshCookieState() {
   let lr = { ready: false, count: 0, text: "" };
   try { br = await readWhitelistedBlablaCookies(); } catch (_) {}
   try { lr = await readWhitelistedLpassCookies(); } catch (_) {}
+  let lpassValid = null;
+  if (lr.ready) {
+    const origin = (state.parsed && state.parsed.origin) || $("saved-origin").value || state.savedOrigins[0] || "";
+    if (origin) lpassValid = await validateLpassLogin(origin, lr.text);
+  }
+  if (lpassValid === false) lr = { ready: false, count: lr.count, text: "" };
   if (br.ready) { bdot.className = "dot ok"; blabel.textContent = `已检测到 Blablalink 登录态（${br.count} 项白名单字段）`; }
   else { bdot.className = "dot warn"; blabel.textContent = "未检测到 Blablalink 登录态，请先登录官网"; }
   if (lr.ready) { ldot.className = "dot ok"; llabel.textContent = `已检测到 LEVEL INFINITE PASS 登录态（${lr.count} 项白名单字段）`; }
+  else if (lpassValid === false) { ldot.className = "dot warn"; llabel.textContent = "LEVEL INFINITE PASS 登录态已失效，请重新登录"; }
   else { ldot.className = "dot warn"; llabel.textContent = "未检测到 LEVEL INFINITE PASS 登录态，请先登录官网"; }
   const cur = state.service === "lpass" ? lr : br;
   state.cookieText = cur.text;
@@ -567,6 +589,7 @@ async function onInputChanged({ autoInspect = true } = {}) {
   if (autoInspect) {
     await inspectSession(parsed, { silent: false });
   }
+  await refreshCookieState();
 }
 
 async function detectOpenLoginTab() {

@@ -6,6 +6,8 @@ import random
 import time
 
 from ..nikke_api.client import NikkeApiError, NikkeLoginRequired
+from ..nikke_commands import command_prefix
+from ..nikke_user.auth_state import is_login_error
 from . import api
 from .models import PRODUCT, identity, code_text, clean, retirement_at, code_key, code_lookup
 
@@ -27,6 +29,44 @@ UNCERTAIN = {-1, 1302013, 1302019}
 
 class OwnedError(ValueError):
     pass
+
+
+async def _probe_login_status(client) -> str:
+    """Return 'valid', 'invalid', or 'unknown' by probing client.check_login() safely."""
+    checker = getattr(client, 'check_login', None)
+    if not callable(checker):
+        return 'unknown'
+    try:
+        ok = await checker()
+        return 'valid' if ok else 'invalid'
+    except NikkeLoginRequired:
+        return 'invalid'
+    except NikkeApiError as exc:
+        return 'invalid' if is_login_error(exc) else 'unknown'
+    except Exception:
+        return 'unknown'
+
+
+async def _diagnose_api_failure(client, exc: NikkeApiError, *, stage_label: str = '角色核验') -> tuple[str, bool]:
+    """Classify an API failure into (user_message, is_login_invalid)."""
+    prefix = command_prefix()
+    if isinstance(exc, NikkeLoginRequired) or is_login_error(exc):
+        return f'登录状态已失效（Cookie 可能已过期），请发送 {prefix}重新登录 后再试', True
+    known = ERRORS.get(exc.code)
+    probe = await _probe_login_status(client)
+    if probe == 'invalid':
+        return f'登录状态已失效（Cookie 已过期），请发送 {prefix}重新登录 后再试', True
+    if probe == 'valid':
+        if known:
+            return f'{known}（登录状态正常），请过一段时间后再试', False
+        if exc.code == -1:
+            return f'{stage_label}网络请求异常（登录状态正常），请过一段时间后再试', False
+        return f'{stage_label}失败（官方接口返回错误码 {exc.code}，登录状态正常），请过一段时间后再试', False
+    if known:
+        return known, False
+    if exc.code == -1:
+        return f'{stage_label}网络请求失败，请过一段时间后再试；如持续失败请发送 {prefix}重新登录', False
+    return f'{stage_label}请求失败（错误码 {exc.code}），请过一段时间后再试；如持续失败请发送 {prefix}重新登录', False
 
 
 class Redemptions:
@@ -149,9 +189,23 @@ class Redemptions:
                     result = ERRORS.get(exc.code, '官方返回未知结果，已停止本轮') + f'（{exc.code}）'
                     uncertain = (getattr(exc, 'network_uncertain', False) or api.network_message(exc.msg) or exc.code in UNCERTAIN
                                  or 500 <= exc.code < 600 or exc.code not in ERRORS)
-                    if uncertain:
+                    login_expired = False
+                    if isinstance(exc, NikkeLoginRequired) or is_login_error(exc):
+                        uncertain = False
+                        login_expired = True
+                        result = f'登录状态已失效（Cookie 已过期），请发送 {command_prefix()}重新登录 后再试（{exc.code}）'
+                    elif uncertain:
                         status = 'uncertain'
-                        result = '官方或网络结果未确认，未停用此码' + f'（{exc.code}）'
+                        if contribute:
+                            diag_msg, login_expired = await _diagnose_api_failure(client, exc, stage_label='兑换核验')
+                            if login_expired:
+                                status = 'failed'
+                                uncertain = False
+                                result = f'{diag_msg}（{exc.code}）'
+                            else:
+                                result = diag_msg
+                        else:
+                            result = '官方或网络结果未确认，未停用此码' + f'（{exc.code}）'
                     elif exc.code == 1302016:
                         status = 'claimed'
                     elif exc.code == 1302009:
@@ -171,7 +225,7 @@ class Redemptions:
                     if pool_status is not None:
                         row.update(pool_status=pool_status, pool_basis='claimed')
                     results.append(row)
-                    if exc.code in STOP or uncertain:
+                    if login_expired or exc.code in STOP or uncertain:
                         break
                 except Exception:
                     # Receipt remains uncertain even for an unexpected adapter exception.
@@ -185,8 +239,12 @@ class Redemptions:
                         row['pool_status'] = pool_status
                     results.append(row)
         except (OwnedError, NikkeApiError) as exc:
-            reason = str(exc) if isinstance(exc, OwnedError) else ERRORS.get(exc.code, '角色核验请求失败')
-            uncertain = reconcile and isinstance(exc, NikkeApiError) and exc.code in UNCERTAIN
+            if isinstance(exc, OwnedError):
+                reason = str(exc)
+                login_expired = False
+            else:
+                reason, login_expired = await _diagnose_api_failure(client, exc, stage_label='角色核验')
+            uncertain = (not login_expired) and reconcile and isinstance(exc, NikkeApiError) and exc.code in UNCERTAIN
             results.append(dict(code='', status='uncertain' if uncertain else 'stopped', result=reason))
         finally:
             self.store.release(lease_key, token)

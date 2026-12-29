@@ -31,12 +31,15 @@ class LaunchOptions(TypedDict, total=False):
     headless: bool
     channel: str
     proxy: dict[str, str]
+    args: list[str]
 
 
-def diagnostic(operation: str, stage: str, reason: str = "", *, elapsed_ms: int | None = None) -> None:
+def diagnostic(operation: str, stage: str, reason: str = "", *, elapsed_ms: int | None = None, detail: str = "") -> None:
     message = f"[BlablaBot] {operation} stage={stage} reason={reason or 'START'}"
     if elapsed_ms is not None:
         message += f" elapsed_ms={max(0, int(elapsed_ms))}"
+    if detail:
+        message += f" {detail}"
     if os.environ.get("ALICEUID_STANDALONE") == "1":
         (log.warning if reason else log.info)(message)
     else:
@@ -44,10 +47,23 @@ def diagnostic(operation: str, stage: str, reason: str = "", *, elapsed_ms: int 
         (logger.warning if reason else logger.info)(message)
 
 
+_TRANSIENT_HOME_REASONS = frozenset({
+    "ERR_CONNECTION_CLOSED",
+    "ERR_CONNECTION_RESET",
+    "ERR_CONNECTION_TIMED_OUT",
+    "ERR_TIMED_OUT",
+    "ERR_HTTP2_PROTOCOL_ERROR",
+    "ERR_QUIC_PROTOCOL_ERROR",
+    "ERR_NETWORK_CHANGED",
+})
+
+
 def page_reason(message: str) -> str:
     for code in ("ERR_NAME_NOT_RESOLVED", "ERR_PROXY_CONNECTION_FAILED", "ERR_TUNNEL_CONNECTION_FAILED",
-                 "ERR_CERT_AUTHORITY_INVALID", "ERR_CERT_DATE_INVALID", "ERR_CONNECTION_RESET",
-                 "ERR_CONNECTION_TIMED_OUT", "ERR_CONNECTION_CLOSED", "ERR_NETWORK_CHANGED"):
+                 "ERR_CERT_AUTHORITY_INVALID", "ERR_CERT_DATE_INVALID", "ERR_SSL_PROTOCOL_ERROR",
+                 "ERR_HTTP2_PROTOCOL_ERROR", "ERR_QUIC_PROTOCOL_ERROR", "ERR_CONNECTION_RESET",
+                 "ERR_CONNECTION_TIMED_OUT", "ERR_TIMED_OUT", "ERR_CONNECTION_CLOSED",
+                 "ERR_NETWORK_CHANGED", "ERR_ABORTED"):
         if code in message:
             return code
     if "Target page, context or browser has been closed" in message:
@@ -83,6 +99,11 @@ async def playwright(*, error_type: type[Exception] = BrowserUnavailable,
             stage = (stage_getter() if stage_getter is not None else "") or "页面处理"
             reason = page_reason(str(exc))
             diagnostic(operation, stage, reason)
+            if operation == "账号登录" and stage == "首页加载" and reason in _TRANSIENT_HOME_REASONS:
+                raise error_type(
+                    f"{operation}在「{stage}」阶段失败（{reason}），已自动重试仍被连接中断；"
+                    "请稍后重试，或由管理员在后台「浏览器代理」中配置可用代理，也可直接改用「导入Cookie / 浏览器助手」登录。"
+                ) from None
             raise error_type(f"{operation}在「{stage}」阶段失败（{reason}），请检查容器网络或网站状态。") from None
 
 
@@ -158,6 +179,31 @@ async def install_chromium() -> InstallResult:
         await asyncio.gather(reader, return_exceptions=True)
 
 
+def _env_playwright_proxy() -> dict[str, str] | None:
+    """Bridge container http(s)_proxy / no_proxy env vars into Playwright Chromium.
+
+    Playwright's Linux headless_shell does not reliably inherit lowercase proxy env vars
+    without a desktop proxy daemon, whereas httpx reads them automatically.
+    """
+    raw = ""
+    for key in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        val = (os.environ.get(key) or "").strip()
+        if val:
+            raw = val
+            break
+    if not raw:
+        return None
+    from ..nikke_proxy.provider import ProxyEndpoint
+    try:
+        opts = ProxyEndpoint(raw).playwright_proxy()
+    except ValueError:
+        return None
+    bypass = (os.environ.get("NO_PROXY") or os.environ.get("no_proxy") or "").strip()
+    if bypass:
+        opts["bypass"] = bypass
+    return opts
+
+
 class BrowserManager:
     def __init__(self, *, enabled: Callable[[], bool] = lambda: False,
                  installer: Callable[[], Awaitable[InstallResult]] = install_chromium,
@@ -221,7 +267,7 @@ class BrowserManager:
             raise BrowserUnavailable(result.message) from None
 
     async def launch(self, driver: Playwright, *, channel: str = "auto", headless: bool = True,
-                     proxy: str = "") -> Browser:
+                     proxy: str = "", args: tuple[str, ...] | list[str] | None = None) -> Browser:
         from playwright.async_api import Error
 
         if proxy:
@@ -233,7 +279,7 @@ class BrowserManager:
                     "浏览器代理配置格式无效，请检查 AliceUID_Proxy（支持 http(s)://[user:pass@]host:port 或无认证 socks5://host:port）。"
                 ) from None
         else:
-            proxy_opts = None
+            proxy_opts = _env_playwright_proxy()
 
         choices = (None, "msedge") if channel == "auto" else ((None,) if channel == "chromium" else ("msedge",))
         last_message = "浏览器启动失败，请管理员检查浏览器安装。"
@@ -244,6 +290,8 @@ class BrowserManager:
                 kwargs["channel"] = candidate
             if proxy_opts is not None:
                 kwargs["proxy"] = proxy_opts
+            if args:
+                kwargs["args"] = list(args)
             try:
                 browser = await driver.chromium.launch(**kwargs)
                 self.ready_keys.add(self._ready_key(channel, headless))

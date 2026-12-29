@@ -116,9 +116,24 @@ async def _load_api(user_id: str, bot_id: str) -> tuple[Optional[LPassBind], Opt
     return bind, cookie
 
 
+
+
+async def _send_lpass_login_link(bot: Bot, ev: Event, head: str, url: str, pair: str) -> None:
+    """按 #bla 登录的 4 条合并转发格式发送：说明 / 链接 / 短匹配码 / 登录方式指引。"""
+    from ..nikke_message import send_with_forward
+    from gsuid_core.segment import MessageSegment
+
+    explanation = "\n".join(line.strip() for line in head.replace(url, "").splitlines() if line.strip())
+    content = [MessageSegment.text(explanation + "\n"), MessageSegment.text(url + "\n")]
+    if pair:
+        content.append(MessageSegment.text(pair + "\n"))
+    content.append(MessageSegment.text(_LPASS_LOGIN_GUIDE))
+    await send_with_forward(bot, ev, content, config_key="AliceUID_LoginForward")
+
+
 @_register(sv_lpass, _triggers("#LPass绑定"))
 async def lpass_bind(bot: Bot, ev: Event):
-    """发送绑定链接。所有登录操作都在网页内完成（浏览器助手/页面内选择）。"""
+    """发送绑定链接（#bla 同款 4 条合并转发：说明/链接/短匹配码/登录指引）。"""
     active = sessions.active(ev.user_id, ev.bot_id)
     if active is not None and active.mode == "lpass":
         session = active
@@ -129,19 +144,16 @@ async def lpass_bind(bot: Bot, ev: Event):
         session.notify_self = str(getattr(ev, "bot_self_id", "") or "")
     url = f"{get_base_url()}/nikke/lpass/{session.token}"
     pair = format_pair_code(getattr(session, "pair_code", ""))
-    text = (
+    head = (
         "[LI PASS·账号绑定]\n"
         "请在10分钟内打开下方链接，登录账号或导入Cookie。\n"
-        f"{url}\n"
-        + (f"{pair}\n" if pair else "")
-        + "已安装 BlablaBot 浏览器助手并记住本 Bot 后，可直接复制下方短匹配码快速验证。\n"
+        "已安装 BlablaBot 浏览器助手并记住本 Bot 后，可直接复制下方短匹配码快速验证。\n"
         "仅绑定本人 LIP 账号，不自动换号。\n"
         "登录后加密保存Cookie，请勿在聊天中发送密码。\n"
         "链接与短匹配码仅供本人使用，请勿转发；请不要使用其他人的链接。\n"
-        "如有拼图验证，按页面提示完成。\n"
-        + _LPASS_LOGIN_GUIDE
+        "如有拼图验证，按页面提示完成。"
     )
-    await _reply(bot, ev, text, at_sender=True)
+    await _send_lpass_login_link(bot, ev, head, url, pair)
 
 
 @_register(sv_lpass, _triggers("#LPass重新绑定"))
@@ -162,28 +174,15 @@ async def lpass_rebind(bot: Bot, ev: Event):
     session.replace_revision = str(bind.lip_openid or "")
     url = f"{get_base_url()}/nikke/lpass/{session.token}"
     pair = format_pair_code(getattr(session, "pair_code", ""))
-    text = (
+    head = (
         "[BlablaBot·重新登录]\n"
         "区服：LI PASS 奖励中心\n"
-        f"请在10分钟内打开链接，登录原 LIPASS 账号或导入其Cookie：\n{url}\n"
-        + (f"{pair}\n" if pair else "")
-        + "\n已安装 BlablaBot 浏览器助手并记住本 Bot 后，也可直接复制下方短匹配码一键更新。\n"
+        "请在10分钟内打开链接，登录原 LIPASS 账号或导入其Cookie：\n"
+        "已安装 BlablaBot 浏览器助手并记住本 Bot 后，也可直接复制下方短匹配码一键更新。\n"
         "仅更新本人同账号的Cookie；失败保留原绑定。链接与短匹配码仅供本人使用，请勿转发。\n"
-        "同号更新后将自动尝试延续已开启的全量签到，每日预算不会重置。\n\n"
-        "登录方式指引（最推荐方式一：与本地浏览器共享登录态，更持久）\n\n"
-        "【方式一：安装 BlablaBot 浏览器助手（推荐 · 自动提取免手动复制）】\n"
-        "1. 打开上方登录链接，切到“浏览器助手（推荐）”，点击“下载 BlablaBot 浏览器助手”并按弹窗步骤安装（支持电脑版 Chrome / Edge）。\n"
-        "2. 打开 https://pass.levelinfinite.com/rewards?lang=zh&points=%2Fpoints%2Fsign-in 登录自己的账号后，点击浏览器右上角助手图标。\n"
-        "3. 助手会自动识别已打开的登录页（也可直接粘贴上方专属链接；记住本 Bot 后可仅贴上方短匹配码），核对目标后点确认即可一步完成绑定。\n\n"
-        "【方式二：通用兜底 · Get cookies.txt Clean（已装过可直接用）】\n"
-        "1. 安装 Get cookies.txt Clean：\n"
-        "https://chromewebstore.google.com/detail/get-cookiestxt-clean/ahmnmhfbokciafffnknlekllgcnafnie\n"
-        "2. 安装后打开 https://pass.levelinfinite.com/ 并登录自己的账号。\n"
-        "3. 点击浏览器中的扩展，复制当前站点Cookie，或导出cookies.txt。\n"
-        "4. 回到上方Bot登录链接，选择“粘贴 Cookie”，粘贴或选择导出的文件。\n\n"
-        "安全提示：Cookie 请只在登录网页或浏览器助手中录入，不要发到群里。"
+        "同号更新后将自动尝试延续已开启的全量签到，每日预算不会重置。"
     )
-    await _reply(bot, ev, text, at_sender=True)
+    await _send_lpass_login_link(bot, ev, head, url, pair)
 
 
 def _valid_time(value: str) -> bool:

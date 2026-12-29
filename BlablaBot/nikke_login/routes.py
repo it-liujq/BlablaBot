@@ -41,6 +41,7 @@ from .email_flow import cooldown, valid_email, email_login_available, EMAIL_LOGI
 _EXT_CORS_PATHS = frozenset({
     "/nikke/api/ext/session",
     "/nikke/api/ext/cookie",
+    "/nikke/api/ext/lpass/validate",
     "/nikke/api/status",
 })
 _EXT_ORIGIN_RE = re.compile(r"^chrome-extension://[a-p]{32}$")

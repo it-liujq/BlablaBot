@@ -94,6 +94,21 @@ def setup(policy, scheduler=None):
         transport = gss.active_bot.get(ev.WS_BOT_ID)
         return transport is not None and getattr(transport, 'bot', None) is not None
 
+    def _resolve_group_route(source, group):
+        route = _commands.automatic.store.route(source, group)
+        if route is not None:
+            return route
+        # Upgrade compatibility: reuse an already observed exact connection.
+        from ..nikke_community.runtime import setup_community
+        import time
+        previous = setup_community(policy=policy).runner.notifier.store.routes(time.time())
+        known = next((r for r in previous if r['group_id'] == str(group)
+                      and r['bot_id'] == str(source.bot_id)
+                      and r['self_id'] == str(source.bot_self_id)), None)
+        if known is None:
+            return None
+        return dict(bot=known['bot_id'], self_id=known['self_id'], ws=known['ws_id'])
+
     async def notify(source, group, text):
         from gsuid_core.gss import gss
         from types import SimpleNamespace
@@ -108,18 +123,9 @@ def setup(policy, scheduler=None):
                 await transport.target_send(page, 'direct', str(source.user_id), source.bot_id,
                                             source.bot_self_id, at_sender=False, wait_recall=True)
             return
-        route = _commands.automatic.store.route(source, group)
+        route = _resolve_group_route(source, group)
         if route is None:
-            # Upgrade compatibility: reuse an already observed exact connection.
-            from ..nikke_community.runtime import setup_community
-            import time
-            previous = setup_community(policy=policy).runner.notifier.store.routes(time.time())
-            known = next((r for r in previous if r['group_id'] == str(group)
-                          and r['bot_id'] == str(source.bot_id)
-                          and r['self_id'] == str(source.bot_self_id)), None)
-            if known is None:
-                return
-            route = dict(bot=known['bot_id'], self_id=known['self_id'], ws=known['ws_id'])
+            return
         ev = SimpleNamespace(user_id=source.user_id, bot_id=route['bot'], group_id=group,
                              bot_self_id=route['self_id'], WS_BOT_ID=route['ws'], user_pm=getattr(source, 'user_pm', 6))
         if not await permitted(ev):
@@ -132,8 +138,46 @@ def setup(policy, scheduler=None):
             await transport.target_send(page, 'group', group, route['bot'], route['self_id'],
                                         group_id=group, at_sender=False, wait_recall=True)
 
+    async def notify_failures(source, group, nodes):
+        from gsuid_core.gss import gss
+        from types import SimpleNamespace
+        if not nodes:
+            return
+        plain_text = '\n\n'.join(nodes)
+        if not group:
+            await notify(source, group, plain_text)
+            return
+        route = _resolve_group_route(source, group)
+        if route is None:
+            return
+        ev = SimpleNamespace(user_id=source.user_id, bot_id=route['bot'], group_id=group,
+                             bot_self_id=route['self_id'], WS_BOT_ID=route['ws'], user_pm=getattr(source, 'user_pm', 6))
+        if not await permitted(ev):
+            return
+        forward_enabled = True
+        try:
+            forward_enabled = bool(AliceUIDConfig.get_config('AliceUID_CDKAutoFailForward').data)
+        except Exception:
+            forward_enabled = True
+        if forward_enabled:
+            try:
+                from gsuid_core.segment import MessageSegment
+                if hasattr(MessageSegment, 'node'):
+                    node = MessageSegment.node([MessageSegment.text(n) for n in nodes if n])
+                    transport = gss.active_bot.get(route['ws'])
+                    res = await transport.target_send(
+                        node, 'group', group, route['bot'], route['self_id'],
+                        group_id=group, at_sender=False, wait_recall=True,
+                    )
+                    if res is not None and res is not False:
+                        return
+            except Exception:
+                pass
+        await notify(source, group, plain_text)
+
     _commands.automatic = Automatic(_commands, config=AliceUIDConfig, bindings=AliceBind.get_all_binds,
-                                    permitted=permitted, notify=notify, masters=masters)
+                                    permitted=permitted, notify=notify, notify_failures=notify_failures,
+                                    masters=masters)
 
     async def background_event(ev):
         from gsuid_core.gss import gss
